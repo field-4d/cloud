@@ -1,0 +1,35 @@
+{
+  "etag": "CAE=",
+  "generation": "1795271507381221113",
+  "iamConfiguration": {
+    "bucketPolicyOnly": {
+      "enabled": true,
+      "lockedTime": "2027-02-19T14:31:47.616000+00:00"
+    },
+    "publicAccessPrevention": "enforced",
+    "uniformBucketLevelAccess": {
+      "enabled": true,
+      "lockedTime": "2027-02-19T14:31:47.616000+00:00"
+    }
+  },
+  "id": "reggie-frontend-site-backups",
+  "kind": "storage#bucket",
+  "labels": {
+    "purpose": "release-backups",
+    "site": "reggie-online"
+  },
+  "location": "US-CENTRAL1",
+  "locationType": "region",
+  "metageneration": "1",
+  "name": "reggie-frontend-site-backups",
+  "projectNumber": "1000435921680",
+  "satisfiesPZI": true,
+  "selfLink": "https://www.googleapis.com/storage/v1/b/reggie-frontend-site-backups",
+  "softDeletePolicy": {
+    "effectiveTime": "2026-11-21T14:31:47.616000+00:00",
+    "retentionDurationSeconds": "604800"
+  },
+  "storageClass": "STANDARD",
+  "timeCreated": "2026-11-21T14:31:47.616000+00:00",
+  "updated": "2026-11-21T14:31:47.616000+00:00"
+}

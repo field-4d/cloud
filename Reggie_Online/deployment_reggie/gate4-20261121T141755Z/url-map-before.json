@@ -1,0 +1,23 @@
+{
+  "creationTimestamp": "2025-06-01T12:21:58.347-07:00",
+  "defaultService": "https://www.googleapis.com/compute/v1/projects/iucc-f4d/global/backendBuckets/frontend-bucket",
+  "fingerprint": "lmpD9i-o8pI=",
+  "hostRules": [
+    {
+      "hosts": [
+        "*"
+      ],
+      "pathMatcher": "allpaths"
+    }
+  ],
+  "id": "7582535906818594489",
+  "kind": "compute#urlMap",
+  "name": "frontend-https",
+  "pathMatchers": [
+    {
+      "defaultService": "https://www.googleapis.com/compute/v1/projects/iucc-f4d/global/backendBuckets/frontend-bucket",
+      "name": "allpaths"
+    }
+  ],
+  "selfLink": "https://www.googleapis.com/compute/v1/projects/iucc-f4d/global/urlMaps/frontend-https"
+}

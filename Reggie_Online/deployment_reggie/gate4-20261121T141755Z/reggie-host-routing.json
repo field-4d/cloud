@@ -1,0 +1,32 @@
+{
+  "result": "PASS",
+  "tlsServerName": "field4d.com",
+  "httpHost": "reggie.field4d.com",
+  "checks": [
+    {
+      "path": "/",
+      "status": 200,
+      "contentType": "text/html",
+      "sha256MatchesApproved": true,
+      "hasReggieText": true,
+      "bytes": 2322
+    },
+    {
+      "path": "/index.html",
+      "status": 200,
+      "contentType": "text/html",
+      "sha256MatchesApproved": true,
+      "hasReggieText": true,
+      "bytes": 2322
+    },
+    {
+      "path": "/logo.png",
+      "status": 200,
+      "contentType": "image/png",
+      "sha256MatchesApproved": true,
+      "hasReggieText": false,
+      "bytes": 9432
+    }
+  ],
+  "note": "Supplementary DNS-independent host routing test, not a test of public Reggie TLS. Any unresolved mismatch is not attributed to a cause."
+}

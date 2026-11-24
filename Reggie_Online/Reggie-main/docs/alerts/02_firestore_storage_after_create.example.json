@@ -1,0 +1,139 @@
+{
+  "notes": {
+    "what_this_is": "Proposed Firestore current-state data for an alert_center_create_alert backend adapter.",
+    "important": "This storage integration is not implemented by the local alert service. The browser sends alert_config_update to that service."
+  },
+  "processed_request": {
+    "data": {
+      "request_id": "req_alert_center_20260514_0001",
+      "payload_type": "alert_center_create_alert",
+      "event_type": "alert_create_requested",
+      "owner": "f4dv2",
+      "mac_address": "d83adde260d1",
+      "processed_at": "2026-05-14T09:30:01.120Z",
+      "status": "processed"
+    }
+  },
+  "sensor_alert_config": {
+    "data": {
+      "config_key": "f4dv2|d83adde260d1|fd002124b001204bd42",
+      "owner": "f4dv2",
+      "mac_address": "d83adde260d1",
+      "experiment_id": 17,
+      "exp_name": "Blink",
+      "LLA": "fd002124b001204bd42",
+      "sensor_type": "environment",
+      "label": ["South", "Z0"],
+      "label_options": ["South", "North", "Z0", "Z1"],
+      "location": "A",
+      "coordinates_x": 10,
+      "coordinates_y": 5,
+      "coordinates_z": 2,
+      "alerts": {
+        "enabled": true,
+        "delivery": {
+          "recipients": [
+            {
+              "recipient_name": "Jane Doe",
+              "recipient_role": "Primary Researcher",
+              "whatsapp_phone": "+972501234567",
+              "email": "jane.doe@example.com"
+            }
+          ],
+          "delivery_policy": {
+            "whatsapp_for_high_severity_only": true
+          }
+        },
+        "rules": {
+          "temperature": [
+            {
+              "alert_rule_id": "rule_1001",
+              "rule_client_id": "client_rule_temperature_1",
+              "rule_source": "USER_CONFIGURATION",
+              "active_window_type": "CUSTOM",
+              "start_hour": 20,
+              "end_hour": 3,
+              "timezone": "Asia/Jerusalem",
+              "crosses_midnight": true,
+              "threshold_operator": "outside_range",
+              "threshold_lower": 18,
+              "threshold_upper": 30,
+              "severity": "HIGH",
+              "active": true,
+              "created_at": "2026-05-14T09:30:01.120Z",
+              "updated_at": "2026-05-14T09:30:01.120Z",
+              "created_by": "nir@mail.com",
+              "source_request_id": "req_alert_center_20260514_0001",
+              "raw_user_input_snapshot": {
+                "condition": "outside_range",
+                "threshold_lower_input": "18",
+                "threshold_upper_input": "30",
+                "start_time_input": "20:00",
+                "end_time_input": "03:00",
+                "user_visible_summary": "Alert when temperature is below 18 or above 30 between 20:00 and 03:00"
+              }
+            }
+          ],
+          "humidity": [],
+          "light": []
+        }
+      }
+    }
+  },
+  "rule_lookup_index": {
+    "optional": true,
+    "data": {
+      "alert_rule_id": "rule_1001",
+      "config_key": "f4dv2|d83adde260d1|fd002124b001204bd42",
+      "owner": "f4dv2",
+      "mac_address": "d83adde260d1",
+      "experiment_id": 17,
+      "exp_name": "Blink",
+      "LLA": "fd002124b001204bd42",
+      "metric_name": "temperature",
+      "rule_source": "USER_CONFIGURATION",
+      "severity": "HIGH",
+      "active": true,
+      "created_at": "2026-05-14T09:30:01.120Z",
+      "updated_at": "2026-05-14T09:30:01.120Z"
+    }
+  },
+  "firestore_fired_alert_state_document_example": {
+    "sent_by_frontend": false,
+    "created_or_updated_by_backend": true,
+    "when_created": "This data exists only after a real sensor reading breaches the saved rule.",
+    "allowed_statuses": ["OPEN", "ACKNOWLEDGED", "SNOOZED", "MUTED", "RESOLVED", "DISMISSED"],
+    "data": {
+      "alert_instance_id": "alert_20260514_0001",
+      "owner": "f4dv2",
+      "mac_address": "d83adde260d1",
+      "experiment_id": 17,
+      "exp_name": "Blink",
+      "LLA": "fd002124b001204bd42",
+      "metric_name": "temperature",
+      "alert_rule_id": "rule_1001",
+      "rule_source": "USER_CONFIGURATION",
+      "severity": "HIGH",
+      "status": "SNOOZED",
+      "observed_value": 31.2,
+      "opened_at": "2026-05-14T10:02:00.000Z",
+      "updated_at": "2026-05-14T10:05:00.000Z",
+      "last_sent_at": "2026-05-14T10:02:01.000Z",
+      "acknowledged_at": null,
+      "snooze_until": "2026-05-14T11:05:00.000Z",
+      "mute_until": null,
+      "resolved_at": null,
+      "dismissed_at": null,
+      "delivery_attempt_count": 1,
+      "last_action": {
+        "action": "snooze",
+        "ui_option": "Remind in 1 hour",
+        "snooze_minutes": 60,
+        "actor_user_id": "nir@mail.com",
+        "reason_code": "SNOOZE",
+        "free_text": "Reminder set for Temperature alert in 60 minutes.",
+        "client_timestamp": "2026-05-14T10:05:00.000Z"
+      }
+    }
+  }
+}

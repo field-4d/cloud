@@ -1,0 +1,60 @@
+{
+    "defaultService":  "https://www.googleapis.com/compute/v1/projects/iucc-f4d/global/backendBuckets/frontend-bucket",
+    "hostRules":  [
+                      {
+                          "hosts":  [
+                                        "*"
+                                    ],
+                          "pathMatcher":  "allpaths"
+                      },
+                      {
+                          "hosts":  [
+                                        "reggie.field4d.com"
+                                    ],
+                          "pathMatcher":  "reggie-paths"
+                      }
+                  ],
+    "name":  "frontend-https",
+    "pathMatchers":  [
+                         {
+                             "defaultService":  "https://www.googleapis.com/compute/v1/projects/iucc-f4d/global/backendBuckets/frontend-bucket",
+                             "name":  "allpaths"
+                         },
+                         {
+                             "name":  "reggie-paths",
+                             "defaultService":  "https://www.googleapis.com/compute/v1/projects/iucc-f4d/global/backendBuckets/frontend-bucket-reggie"
+                         }
+                     ],
+    "tests":  [
+                  {
+                      "description":  "Field4D root remains on existing backend",
+                      "host":  "field4d.com",
+                      "path":  "/",
+                      "service":  "https://www.googleapis.com/compute/v1/projects/iucc-f4d/global/backendBuckets/frontend-bucket"
+                  },
+                  {
+                      "description":  "Field4D logo remains on existing backend",
+                      "host":  "field4d.com",
+                      "path":  "/logo.png",
+                      "service":  "https://www.googleapis.com/compute/v1/projects/iucc-f4d/global/backendBuckets/frontend-bucket"
+                  },
+                  {
+                      "description":  "Reggie root uses dedicated backend",
+                      "host":  "reggie.field4d.com",
+                      "path":  "/",
+                      "service":  "https://www.googleapis.com/compute/v1/projects/iucc-f4d/global/backendBuckets/frontend-bucket-reggie"
+                  },
+                  {
+                      "description":  "Reggie logo uses dedicated backend",
+                      "host":  "reggie.field4d.com",
+                      "path":  "/logo.png",
+                      "service":  "https://www.googleapis.com/compute/v1/projects/iucc-f4d/global/backendBuckets/frontend-bucket-reggie"
+                  },
+                  {
+                      "description":  "Existing wildcard routing is preserved",
+                      "host":  "gate4-unmatched.invalid",
+                      "path":  "/",
+                      "service":  "https://www.googleapis.com/compute/v1/projects/iucc-f4d/global/backendBuckets/frontend-bucket"
+                  }
+              ]
+}

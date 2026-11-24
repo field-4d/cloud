@@ -1,0 +1,68 @@
+{
+  "payload_type": "alert_center_create_alert",
+  "schema_version": "2026-05-14.v1",
+  "request_id": "req_alert_center_20260514_0001",
+  "client_timestamp": "2026-05-14T09:30:00.000Z",
+  "event_source": "reggie_alert_center",
+  "event_type": "alert_create_requested",
+  "actor": {
+    "actor_user_id": "nir@mail.com"
+  },
+  "scope": {
+    "owner": "f4dv2",
+    "mac_address": "d83adde260d1",
+    "experiment_id": 17,
+    "exp_name": "Blink"
+  },
+  "target_sensors": [
+    {
+      "LLA": "fd002124b001204bd42",
+      "sensor_type": "environment",
+      "label": ["South", "Z0"],
+      "label_options": ["South", "North", "Z0", "Z1"],
+      "location": "A",
+      "coordinates_x": 10,
+      "coordinates_y": 5,
+      "coordinates_z": 2
+    }
+  ],
+  "alert_form": {
+    "entry_mode": "manual_fields",
+    "raw_user_text": "",
+    "enabled": true,
+    "severity": "HIGH",
+    "rules_requested": [
+      {
+        "client_rule_id": "client_rule_temperature_1",
+        "metric_name": "temperature",
+        "condition": "outside_range",
+        "threshold_lower_input": "18",
+        "threshold_upper_input": "30",
+        "start_time_input": "20:00",
+        "end_time_input": "03:00",
+        "timezone": "Asia/Jerusalem",
+        "user_visible_summary": "Alert when temperature is below 18 or above 30 between 20:00 and 03:00"
+      }
+    ],
+    "delivery": {
+      "channels_requested": ["EMAIL", "WHATSAPP"],
+      "recipients": [
+        {
+          "recipient_name": "Jane Doe",
+          "recipient_role": "Primary Researcher",
+          "whatsapp_phone": "+972501234567",
+          "email": "jane.doe@example.com"
+        }
+      ],
+      "delivery_policy": {
+        "whatsapp_for_high_severity_only": true
+      }
+    }
+  },
+  "client_context": {
+    "ui_version": "alerts-v1",
+    "request_origin": "alert_center",
+    "form_id": "create_alert_modal",
+    "selected_sensor_count": 1
+  }
+}

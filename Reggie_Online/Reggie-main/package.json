@@ -1,0 +1,41 @@
+{
+  "name": "field-4d-dashboard",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "npm run dev:full",
+    "dev:app": "vite",
+    "dev:ai": "node server/alert-ai-server.mjs",
+    "dev:full": "node scripts/dev-full.mjs",
+    "typecheck": "tsc -b",
+    "lint": "node scripts/lint.mjs",
+    "check:alert-ai": "node server/check-alert-ai.mjs",
+    "check:alert-service": "node server/check-alert-service.mjs",
+    "check:alert-e2e": "node server/check-alert-e2e.mjs",
+    "check:csv": "node scripts/check-csv-validation.mjs",
+    "check:metadata": "node scripts/check-metadata-contract.mjs",
+    "check:sensor-counts": "node scripts/check-sensor-counts.mjs",
+    "check:input-language": "node scripts/check-input-language.mjs",
+    "build": "tsc -b && vite build",
+    "smoke": "node scripts/smoke.mjs",
+    "check": "npm run lint && npm run build && npm run check:alert-ai && npm run check:alert-service && npm run check:alert-e2e && npm run check:csv && npm run check:metadata && npm run check:sensor-counts && npm run check:input-language && npm run smoke",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "firebase": "12.12.1",
+    "gsap": "^3.13.0",
+    "lucide-react": "^0.511.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@types/three": "^0.185.4",
+    "@vitejs/plugin-react": "^4.4.1",
+    "typescript": "^5.6.3",
+    "vite": "^7.3.6"
+  }
+}

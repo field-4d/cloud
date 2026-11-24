@@ -1,0 +1,424 @@
+.sensor-map-shell {
+  display: grid;
+  grid-template-columns: minmax(250px, 300px) minmax(0, 1fr);
+  width: 100%;
+  height: min(88dvh, 900px);
+  min-height: 620px;
+  background: #f3f7f5;
+  color: #34434d;
+  overflow: hidden;
+}
+
+.sensor-map-sidebar {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border-right: 1px solid #e3e8e6;
+  background: #f7f8f3;
+  overflow: hidden;
+}
+
+.sensor-map-identity {
+  padding: 30px 26px 25px;
+  border-bottom: 3px solid #82c3ab;
+  background: #333f48;
+}
+
+.sensor-map-experiment-name {
+  font-size: 1.75rem;
+  line-height: 1.05;
+  font-weight: 800;
+  color: #f7f8f3;
+  overflow-wrap: anywhere;
+}
+
+.sensor-map-experiment-location {
+  margin-top: 7px;
+  color: #82c3ab;
+  font-size: 1rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.sensor-map-count {
+  margin-top: 10px;
+  color: rgba(247, 248, 243, 0.72);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.sensor-map-settings,
+.sensor-map-filter {
+  min-width: 0;
+  margin-right: 26px;
+  margin-left: 26px;
+}
+
+.sensor-map-settings {
+  margin-top: 26px;
+}
+
+.sensor-map-settings h3,
+.sensor-map-filter h3 {
+  margin: 0;
+  color: #34434d;
+  font-size: 1.05rem;
+  line-height: 1.2;
+  font-weight: 800;
+}
+
+.sensor-map-settings h3,
+.sensor-map-filter-heading {
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e1e7e5;
+}
+
+.sensor-map-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  min-width: 0;
+  cursor: pointer;
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+.sensor-map-checkbox input,
+.sensor-map-filter-row input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #82c3ab;
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+
+.sensor-map-reset {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 42px;
+  margin-top: 20px;
+  border: 1px solid #333f48;
+  border-radius: 6px;
+  background: #333f48;
+  color: #82c3ab;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.sensor-map-reset:hover {
+  background: #4a555e;
+}
+
+.sensor-map-reset:focus-visible,
+.sensor-map-filter-actions button:focus-visible,
+.sensor-map-close:focus-visible {
+  outline: 3px solid rgba(130, 195, 171, 0.35);
+  outline-offset: 2px;
+}
+
+.sensor-map-filter {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 30px;
+}
+
+.sensor-map-filter-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sensor-map-filter-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.sensor-map-filter-actions button {
+  min-width: 38px;
+  padding: 4px 7px;
+  border: 1px solid #82c3ab;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #333f48;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.sensor-map-filter-actions button:hover {
+  background: rgba(130, 195, 171, 0.18);
+}
+
+.sensor-map-sensor-list {
+  flex: 1;
+  min-height: 120px;
+  margin-top: 14px;
+  padding: 8px 8px 8px 10px;
+  border: 1px solid #e1e7e5;
+  border-radius: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #ffffff;
+}
+
+.sensor-map-sensor-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.sensor-map-sensor-list::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  background: #aebcb7;
+}
+
+.sensor-map-filter-row {
+  display: grid;
+  grid-template-columns: 18px 9px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  min-height: 37px;
+  padding: 5px 4px;
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 650;
+  border-radius: 4px;
+}
+
+.sensor-map-filter-row:hover {
+  background: rgba(130, 195, 171, 0.12);
+}
+
+.sensor-map-filter-row > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sensor-map-status-dot,
+.sensor-map-legend i {
+  width: 9px;
+  height: 9px;
+  border: 1px solid #56636b;
+  border-radius: 50%;
+}
+
+.sensor-map-status-dot.active,
+.sensor-map-legend i.active {
+  background: #16c79a;
+}
+
+.sensor-map-status-dot.inactive,
+.sensor-map-legend i.inactive {
+  background: #f2674f;
+}
+
+.sensor-map-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #f3f7f5;
+}
+
+.sensor-map-close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: #3f4c55;
+  color: #82c3ab;
+  cursor: pointer;
+}
+
+.sensor-map-close:hover {
+  background: #2f3a42;
+}
+
+.sensor-map-legend {
+  position: absolute;
+  top: 34px;
+  left: 34px;
+  z-index: 4;
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border: 1px solid rgba(130, 195, 171, 0.65);
+  border-radius: 4px;
+  background: rgba(247, 248, 243, 0.94);
+  color: #4b575e;
+  font-size: 0.78rem;
+  font-weight: 650;
+  pointer-events: none;
+}
+
+.sensor-map-legend span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sensor-map-canvas-host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.sensor-map-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.sensor-map-canvas:active {
+  cursor: grabbing;
+}
+
+.sensor-map-tooltip {
+  position: absolute;
+  z-index: 6;
+  display: grid;
+  min-width: 150px;
+  gap: 3px;
+  padding: 9px 11px;
+  border: 2px solid;
+  border-radius: 3px;
+  background: #333f48;
+  color: #f7f8f3;
+  box-shadow: 0 5px 16px rgba(34, 47, 55, 0.16);
+  font-size: 0.78rem;
+  line-height: 1.25;
+  pointer-events: none;
+}
+
+.sensor-map-tooltip strong {
+  margin-bottom: 2px;
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+  color: #ffffff;
+}
+
+.sensor-map-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+}
+
+.sensor-map-empty strong {
+  font-size: 1.1rem;
+}
+
+.sensor-map-empty span {
+  color: #738087;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 820px) {
+  .sensor-map-shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(420px, 1fr);
+    height: min(94dvh, 900px);
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .sensor-map-sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    gap: 18px;
+    padding: 0 20px 20px;
+    border-right: 0;
+    border-bottom: 1px solid #e3e8e6;
+    overflow: visible;
+  }
+
+  .sensor-map-identity {
+    grid-column: 1 / -1;
+    margin-right: -20px;
+    margin-left: -20px;
+    padding: 20px 68px 18px 20px;
+  }
+
+  .sensor-map-filter {
+    margin-top: 0;
+  }
+
+  .sensor-map-settings,
+  .sensor-map-filter {
+    margin-right: 0;
+    margin-left: 0;
+  }
+
+  .sensor-map-sensor-list {
+    max-height: 164px;
+  }
+
+  .sensor-map-stage {
+    min-height: 480px;
+  }
+}
+
+@media (max-width: 560px) {
+  .sensor-map-shell {
+    grid-template-rows: auto minmax(430px, 58dvh);
+  }
+
+  .sensor-map-sidebar {
+    grid-template-columns: 1fr;
+    gap: 22px;
+    padding: 0 16px 18px;
+  }
+
+  .sensor-map-filter {
+    min-height: 180px;
+  }
+
+  .sensor-map-identity {
+    margin-right: -16px;
+    margin-left: -16px;
+    padding-left: 16px;
+  }
+
+  .sensor-map-sensor-list {
+    max-height: 190px;
+  }
+
+  .sensor-map-legend {
+    top: 16px;
+    left: 16px;
+  }
+
+  .sensor-map-close {
+    top: 14px;
+    right: 14px;
+  }
+}
+
+.sensor-map-status-dot.delayed,
+.sensor-map-legend i.delayed {
+  background: #d9a900;
+}

@@ -1,0 +1,13 @@
+{
+  "name": "reggie-readonly-checks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "review:login": "playwright test --config review.config.mjs",
+    "report": "playwright show-report --host 127.0.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}

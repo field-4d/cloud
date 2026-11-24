@@ -1,0 +1,45 @@
+{
+  "url": "https://storage.googleapis.com/field4d-frontend-site-reggie/index.html",
+  "checkedAt": "2026-11-21T14:14:24.289Z",
+  "checks": [
+    {
+      "name": "Desktop content, loaded logo, proportions, link and layout",
+      "result": "PASS",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      }
+    },
+    {
+      "name": "Anonymous HTML/PNG responses, no-store HTML and logo SHA-256",
+      "result": "PASS",
+      "logoSha256": "a36031a7574fcb4677af71f1ed11b75b19566a701a6f2af4f507319f63451642"
+    },
+    {
+      "name": "Keyboard Tab reaches link with visible focus outline",
+      "result": "PASS",
+      "focused": true,
+      "focusVisible": true,
+      "outlineStyle": "solid",
+      "outlineWidth": "3px",
+      "outlineOffset": "5px"
+    },
+    {
+      "name": "Mobile content, loaded logo, proportions, link and layout",
+      "result": "PASS",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "name": "Actual Back to Field4D click and navigation",
+      "result": "PASS",
+      "destination": "https://field4d.com/",
+      "status": 200,
+      "title": "Field4D"
+    }
+  ],
+  "browser": "157.0.8103.80",
+  "result": "PASS"
+}

@@ -1,0 +1,156 @@
+{
+  "note": "The frontend sends one alert_action payload per user click. The local backend updates its JSON store; the Firestore state example describes a separate storage integration.",
+  "available_alert_actions": [
+    {
+      "label": "Acknowledge",
+      "decision_action": "acknowledge"
+    },
+    {
+      "label": "Resolve",
+      "decision_action": "resolve"
+    },
+    {
+      "label": "Dismiss",
+      "decision_action": "dismiss"
+    },
+    {
+      "label": "Remind in 15 min",
+      "decision_action": "snooze",
+      "snooze_minutes": 15
+    },
+    {
+      "label": "Remind in 1 hour",
+      "decision_action": "snooze",
+      "snooze_minutes": 60
+    },
+    {
+      "label": "Remind in 4 hours",
+      "decision_action": "snooze",
+      "snooze_minutes": 240
+    },
+    {
+      "label": "Mute 24 hours",
+      "decision_action": "mute",
+      "mute_minutes": 1440
+    }
+  ],
+  "payload_shape_sent_by_frontend": {
+    "payload_type": "alert_action",
+    "schema_version": "2026-04-23.v1",
+    "request_id": "req_alert_action_20260514_0001",
+    "client_timestamp": "2026-05-14T10:05:00.000Z",
+    "event_source": "reggie",
+    "event_type": "alert_action_submitted",
+    "actor": {
+      "actor_user_id": "nir@mail.com"
+    },
+    "scope": {
+      "owner": "f4dv2",
+      "mac_address": "d83adde260d1",
+      "experiment_id": 17,
+      "exp_name": "Blink",
+      "LLA": "fd002124b001204bd42",
+      "sensor_type": "environment",
+      "metric_name": "temperature",
+      "location": "A",
+      "coordinates_x": 10,
+      "coordinates_y": 5,
+      "coordinates_z": 2
+    },
+    "alert_context": {
+      "alert_rule_id": "rule_1001",
+      "rule_version": 1,
+      "alert_instance_id": "alert_20260514_0001",
+      "recommendation_id": null,
+      "inference_id": null,
+      "rule_source": "USER_CONFIGURATION",
+      "severity": "HIGH",
+      "observed_value": 31.2,
+      "active_hours": {
+        "active_window_type": "CUSTOM",
+        "start_hour": 20,
+        "end_hour": 3,
+        "timezone": "Asia/Jerusalem",
+        "crosses_midnight": true
+      },
+      "threshold": {
+        "threshold_operator": "outside_range",
+        "threshold_lower": 18,
+        "threshold_upper": 30
+      },
+      "delivery": {
+        "recipients": [
+          {
+            "recipient_name": "Jane Doe",
+            "recipient_role": "Primary Researcher",
+            "whatsapp_phone": "+972501234567",
+            "email": "jane.doe@example.com"
+          }
+        ]
+      }
+    },
+    "decision": {
+      "decision_action": "snooze",
+      "feedback_label": "operator_snooze",
+      "reason_code": "SNOOZE",
+      "free_text": "Reminder set for Temperature alert in 60 minutes.",
+      "response_time_ms": 180000
+    },
+    "action_parameters": {
+      "snooze_until": "2026-05-14T11:05:00.000Z",
+      "mute_minutes": null
+    },
+    "extra": {
+      "delivery_policy": {
+        "whatsapp_for_high_severity_only": true
+      }
+    }
+  },
+  "action_parameter_rules": {
+    "acknowledge": {
+      "decision_action": "acknowledge",
+      "target_status": "ACKNOWLEDGED",
+      "snooze_until": null,
+      "mute_minutes": null
+    },
+    "resolve": {
+      "decision_action": "resolve",
+      "target_status": "RESOLVED",
+      "snooze_until": null,
+      "mute_minutes": null
+    },
+    "dismiss": {
+      "decision_action": "dismiss",
+      "target_status": "DISMISSED",
+      "snooze_until": null,
+      "mute_minutes": null
+    },
+    "snooze_15": {
+      "decision_action": "snooze",
+      "target_status": "SNOOZED",
+      "snooze_minutes": 15,
+      "snooze_until": "now + 15 minutes",
+      "mute_minutes": null
+    },
+    "snooze_60": {
+      "decision_action": "snooze",
+      "target_status": "SNOOZED",
+      "snooze_minutes": 60,
+      "snooze_until": "now + 60 minutes",
+      "mute_minutes": null
+    },
+    "snooze_240": {
+      "decision_action": "snooze",
+      "target_status": "SNOOZED",
+      "snooze_minutes": 240,
+      "snooze_until": "now + 240 minutes",
+      "mute_minutes": null
+    },
+    "mute_1440": {
+      "decision_action": "mute",
+      "target_status": "MUTED",
+      "snooze_until": null,
+      "mute_minutes": 1440
+    }
+  }
+}

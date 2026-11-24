@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Reggie Online is coming soon.">
+  <title>Reggie Online – Coming soon</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: #456860;
+      background-color: #f8faf6;
+      font-synthesis: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      padding: clamp(1.5rem, 6vw, 4rem);
+      background: radial-gradient(circle at 50% 43%, rgba(138, 198, 187, 0.18), transparent 36%), linear-gradient(150deg, #f8faf6 0%, #eef5f1 100%);
+    }
+
+    main {
+      width: 100%;
+      max-width: 36rem;
+      text-align: center;
+    }
+
+    .logo {
+      display: block;
+      width: clamp(160px, 32vw, 230px);
+      max-width: 100%;
+      height: auto;
+      margin: 0 auto 1.5rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2rem, 7vw, 3.5rem);
+      line-height: 1.15;
+      font-weight: 650;
+      letter-spacing: -0.035em;
+      overflow-wrap: anywhere;
+    }
+
+    .status {
+      margin: 1rem 0 2rem;
+      font-size: clamp(1.125rem, 3vw, 1.375rem);
+      line-height: 1.5;
+    }
+
+    .back-link {
+      display: inline-block;
+      padding: 0.75rem 1.125rem;
+      border: 1px solid #8ac6bb;
+      border-radius: 999px;
+      color: #456860;
+      font-size: 1rem;
+      font-weight: 600;
+      line-height: 1.5;
+      text-decoration: underline;
+      text-decoration-color: #8ac6bb;
+      text-underline-offset: 0.2em;
+    }
+
+    .back-link:hover {
+      background-color: #8ac6bb;
+      text-decoration-color: #456860;
+    }
+
+    .back-link:focus-visible {
+      outline: 3px solid #456860;
+      outline-offset: 5px;
+      background-color: #8ac6bb;
+      text-decoration-color: #456860;
+    }
+  </style>
+</head>
+<body>
+  <main aria-labelledby="page-title">
+    <img class="logo" src="./logo.png" alt="Field4D">
+    <h1 id="page-title">Reggie Online</h1>
+    <p class="status">Coming soon</p>
+    <a class="back-link" href="https://field4d.com/">Back to Field4D</a>
+  </main>
+</body>
+</html>
