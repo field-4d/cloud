@@ -85,11 +85,7 @@ def start_virtual_freezer_sensor_thread(
                 packet = reader.read_packet()
 
                 update_flash_memory_fn(packet)
-
-                if is_live_fn():
-                    enqueue_last_package_fn(packet)
-                else:
-                    update_last_package_cache_fn(packet)
+                enqueue_last_package_fn(packet)
 
                 if alert_enabled:
                     temp_value = packet.get(temp_key)
