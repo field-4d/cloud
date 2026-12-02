@@ -5,7 +5,13 @@
 Project: `iucc-f4d` (project number `1000435921680`). These are PowerShell 5.1-compatible commands. Use an authenticated `gcloud` installation and Python 3.10+; the helper uses the SDK authentication normally and never reads credential files. Serialize releases: do not deploy from two terminals at once.
 
 ```powershell
-$RepoRoot = 'C:\Users\nir\Documents\xps drive\PhD\8. Field 4D\27. Reggie_Online'
+# Start inside your field-4d/cloud clone.
+$CloudRoot = git rev-parse --show-toplevel
+if ($LASTEXITCODE -ne 0) { throw 'Open PowerShell inside the cloud clone.' }
+$RepoRoot = Join-Path $CloudRoot 'Reggie_Online'
+$App = Join-Path $RepoRoot 'Reggie-main'
+$BrowserTests = Join-Path $RepoRoot 'playwright_reggie/reggie-main'
+$BuildOutput = Join-Path $App 'dist'
 Set-Location -LiteralPath $RepoRoot
 $Project = 'iucc-f4d'
 $Helper = Join-Path $RepoRoot 'deployment_reggie\reggie_release.py'
@@ -15,7 +21,7 @@ $BackupBucket = 'field4d-frontend-site-reggie-backup'
 $BackupUrl = 'gs://' + $BackupBucket
 ```
 
-The workspace currently has a standalone placeholder at `frontend_reggie\index.html` and `frontend_reggie\logo.png`. It has **no React package manifest, lockfile, build script, or dist directory**. React commands below are a future build contract, not a claim that a React application has already been delivered or tested. The existing `ApiSync\frontend` dashboard is separate and is not a deployment source for Reggie.
+Build the website from `Reggie_Online/Reggie-main` and publish only its `dist/` directory. `frontend_reggie/` contains the historical placeholder. Routine releases follow **Local review and release build**, then **2. Publish a new Reggie version**. Section 1 records one-time infrastructure setup.
 
 | Resource | Verified setting |
 |---|---|
@@ -40,29 +46,59 @@ Evidence directory: `deployment_reggie\gate4-20261121T141755Z`.
 - Reggie passed real load-balancer routing and content-hash checks for `/`, `/index.html`, and `/logo.png`, using **Field4D TLS/SNI with `Host: reggie.field4d.com`**. The returned files matched the approved placeholder. This does **not** prove valid TLS for `reggie.field4d.com`.
 - `field4d-cert` was ACTIVE; `reggie-cert` was PROVISIONING. Public Reggie HTTPS remained pending DNS/certificate provisioning. Gate 5 was not executed.
 
-## 1. Deploy a new React site on a new hostname
+## Local review and release build
 
-Reggie is the worked example. Its resources and host rule already exist: **inspect and reuse matching resources, do not rerun creation blindly**. For another site choose its own storage bucket, backend bucket, exact hostname, matcher, certificate, and private backup bucket. The release helper is intentionally fixed to Reggie; adapt and review it for another site.
+### Develop and test before opening the pull request
 
-### Build the delivered React application
-
-Expected future source directory: `$RepoRoot\frontend_reggie`. Expected future commands: `npm ci`, then `npm run build`. Expected future output: `$RepoRoot\frontend_reggie\dist`. Before adopting that contract, inspect the delivered `package.json` and build configuration; if the actual build differs, update this guide and the invocation below. Do not invent a React build around the current placeholder.
+Use Node.js 22.12+ in the 22.x line, npm and Google Chrome. Obtain the approved local browser settings from Nir for Firebase sign-in, `VITE_FIELD4D_API_BASE` and `VITE_FIELD4D_PERMISSIONS_BASE`. A fresh clone lacks the maintainer's local environment files. Keep local configuration out of Git.
 
 ```powershell
-Set-Location -LiteralPath (Join-Path $RepoRoot 'frontend_reggie')
-if (!(Test-Path -LiteralPath '.\package.json') -or !(Test-Path -LiteralPath '.\package-lock.json')) {
-    throw 'React app and lockfile are not present. Stop; the current site is a standalone placeholder.'
-}
-npm ci
-if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
-npm run build
-if ($LASTEXITCODE -ne 0) { throw 'React build failed.' }
-$BuildOutput = Join-Path $RepoRoot 'frontend_reggie\dist'
-if (!(Test-Path -LiteralPath (Join-Path $BuildOutput 'index.html'))) { throw 'Build output missing index.html.' }
+Set-Location -LiteralPath $App
+npm.cmd ci
+if ($LASTEXITCODE -ne 0) { throw 'App dependency installation failed.' }
+npm.cmd run dev:app
+```
+
+Keep Vite running at `http://localhost:5173`. For changes that need the local alert service, use `npm.cmd run dev` instead and set `ALERT_DELIVERY_MODE=dry_run` for notification testing. In a second PowerShell terminal, repeat the path setup at the top of this guide, then run:
+
+```powershell
+Set-Location -LiteralPath $App
+npm.cmd run check
+if ($LASTEXITCODE -ne 0) { throw 'App checks failed.' }
+Set-Location -LiteralPath $BrowserTests
+npm.cmd ci
+if ($LASTEXITCODE -ne 0) { throw 'Playwright dependency installation failed.' }
+npm.cmd test
+if ($LASTEXITCODE -ne 0) { throw 'Browser checks failed.' }
+npm.cmd run report
+```
+
+The default suite checks the sign-in screen in desktop and mobile Chrome viewports. Record passes, failures and skips separately and demonstrate the changed flow. Authenticated fixture cases need a Firebase Auth emulator. The two-site case also needs both local frontends. The legacy email test is opt-in. The interactive `npm.cmd run review:login` expects a separate Field4D frontend at the path in [review.config.mjs](../playwright_reggie/reggie-main/review.config.mjs). Check that path before using this command on a new machine.
+
+Show Nir the local change, test results and files selected for commit. For the first contribution, push the feature branch together and open a PR against `main`. After Nir approves and the PR is merged, prepare the release from the merged commit.
+
+### Build the approved commit for the bucket
+
+Use a clean checkout of the approved merged revision. Confirm the commit and production browser settings before building. Vite embeds `VITE_*` values in the client bundle. Verify the intended Firebase project, API and permissions endpoints and any enabled shared-login origin. Keep developer account defaults, credentials and emulator settings out of the release. The bucket serves static files. Any alert service used in production needs its own reachable endpoint.
+
+```powershell
+Set-Location -LiteralPath $App
+git rev-parse HEAD
+npm.cmd ci
+if ($LASTEXITCODE -ne 0) { throw 'Release dependency installation failed.' }
+npm.cmd run build
+if ($LASTEXITCODE -ne 0) { throw 'Release build failed.' }
+npm.cmd run smoke
+if ($LASTEXITCODE -ne 0) { throw 'Built asset check failed.' }
+if (!(Test-Path -LiteralPath (Join-Path $BuildOutput 'index.html') -PathType Leaf)) { throw 'Build output missing index.html.' }
 Set-Location -LiteralPath $RepoRoot
 ```
 
-Use content-hashed JS/CSS/assets. A static bucket does not provide a React development server or automatic SPA history fallback: use hash routing, or explicitly design and test deep-link handling before adopting BrowserRouter. Never upload `.env`, source directories, credentials, node_modules, or this deployment directory.
+Preview the built UI with `npm.cmd run preview` from `Reggie-main` before publishing.
+
+## 1. Deploy a new React site on a new hostname
+
+Reggie is the worked example. Its resources and host rule already exist: **inspect and reuse matching resources, do not rerun creation blindly**. For another site choose its own storage bucket, backend bucket, exact hostname, matcher, certificate, and private backup bucket. The release helper is intentionally fixed to Reggie; adapt and review it for another site.
 
 ### Resolve names and verify ownership before copying
 
@@ -186,16 +222,14 @@ Verify both sites show their intended content, the Reggie logo loads, the Back t
 
 ## 2. Publish a new Reggie version
 
-Build in `frontend_reggie` using the verified delivered build script; the intended future command is `npm run build` and output is `frontend_reggie\dist` as described above. Do not run a React build for the current two-file placeholder.
-
-From `$RepoRoot`, the complete future release command is:
+After Nir approves publication, use the exact `Reggie-main/dist` built and reviewed above. Run one release at a time from `$RepoRoot`:
 
 ```powershell
-python -B $Helper publish --build-dir .\frontend_reggie\dist
-if ($LASTEXITCODE -ne 0) { throw 'Publication failed. Inspect the report; do not continue or invalidate anything automatically.' }
+python -B $Helper publish --build-dir "$BuildOutput"
+if ($LASTEXITCODE -ne 0) { throw 'Publication failed. Inspect the release report.' }
 ```
 
-For a deliberately authorized future update to the standalone placeholder, substitute `--build-dir .\frontend_reggie` after confirming it still contains only the two website files. Neither publish form was run during backup setup.
+Record the commit and safety backup ID from the release evidence. Open `https://reggie.field4d.com/` and check sign-in, an authorized dashboard, the changed screen and refresh. Verify that the JS and CSS load. Use read-only interactions for production verification.
 
 The helper performs the following fixed sequence, with no backup-bypass option:
 
@@ -222,7 +256,7 @@ $Snapshot.backupPrefix
 - `index.html`: `text/html`, `no-store`.
 - Content-hashed filenames: `public,max-age=31536000,immutable`; never overwrite the same hashed key with different content.
 - Mutable non-index filenames: `no-cache`; use hashed filenames for any version-dependent assets that an older open tab might need. Keeping old keys cannot preserve two different versions of a mutable filename.
-- Current placeholder logo metadata has `Content-Type: image/png` and **no explicit Cache-Control metadata**. Public GCS currently supplies its default cache header. Backups preserve that unset value, not a guessed `public,max-age=3600` override.
+- At the first backup, placeholder logo metadata had `Content-Type: image/png` and **no explicit Cache-Control metadata**. At that time, public GCS supplied its default cache header. Backups preserve that unset value, not a guessed `public,max-age=3600` override.
 - Reggie Cloud CDN is disabled, so **no CDN invalidation is needed or performed**. The helper stops if CDN is later enabled, requiring a reviewed cache policy. If a future approved change needs invalidation, scope it to Reggie, for example `gcloud compute url-maps invalidate-cdn-cache frontend-https --host=reggie.field4d.com --path=/index.html --project=iucc-f4d`. Account for `/` separately when it serves the same entry point. Never invalidate `/*` across every hostname as part of a Reggie-only release.
 
 An asset upload failure leaves the old entry point in place. A failure after entry-point publication may require an explicitly authorized rollback. There is no automatic rollback of unrelated objects. Serialize releases and investigate a generation-precondition failure before proceeding.
@@ -281,7 +315,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Offline safety tests failed.' }
 python -B $Helper --help
 ```
 
-Offline tests cover metadata-corruption rejection, missing/extra files, source-generation drift, failed-backup publication blocking, asset-before-index publication and rollback ordering. Publication and production rollback paths are tested with mocked cloud operations, not by writing to production. Real backup and restore-rehearsal results are in `backup-evidence`; use the setup report for exact paths and acceptance results. No React build, live publication, production rollback, DNS cutover or Gate 5 was performed for this task.
+Offline tests cover metadata-corruption rejection, missing/extra files, source-generation drift, failed-backup publication blocking, asset-before-index publication and rollback ordering. Publication and production rollback paths are tested with mocked cloud operations, not by writing to production. Real backup and restore-rehearsal results are in `backup-evidence`; use the setup report for exact paths and acceptance results. No React build, live publication, production rollback, DNS cutover or Gate 5 was performed during the original backup setup.
 
 The helper is fixed to the reviewed Reggie resource names, rejects ownership/purpose conflicts and a changed CDN policy, and returns a nonzero exit code on failure. It does not modify bucket policies, certificates, routing, redirects or DNS. It does not install packages or implement an application-level availability test. Run release commands only with the relevant authorization.
 
