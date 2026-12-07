@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { createServer } from "vite";
 import React from "react";
 
-const server = await createServer({ appType: "custom", logLevel: "silent", server: { middlewareMode: true, hmr: false } });
+// The fetch implementation below is mocked; do not depend on a developer's private .env.
+const server = await createServer({ appType: "custom", logLevel: "silent",
+  define: { "import.meta.env.VITE_FIELD4D_API_BASE": JSON.stringify("http://127.0.0.1:5199") },
+  server: { middlewareMode: true, hmr: false } });
 const saved = Object.fromEntries(["window", "document", "localStorage", "fetch", "Element", "ResizeObserver", "MutationObserver", "requestAnimationFrame", "cancelAnimationFrame"].map(key => [key, globalThis[key]]));
 const originalNow = Date.now;
 const originalClearTimeout = globalThis.clearTimeout;

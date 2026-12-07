@@ -15,7 +15,7 @@ test('real Firebase SDK restores synthetic emulator session and signs out',async
   await signIn(page,context);
   await expect(page.getByRole('heading',{name:'Welcome back',exact:true})).toBeVisible();
   await expect(page.getByTestId('reggie-entry-email')).toHaveText(EMAIL);
-  await expect(page.locator('.local-version-badge')).toHaveText('Local v1.1.10');
+  await expect(page.locator('.local-version-badge')).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole('heading',{name:'Open a dashboard',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Open dashboard',exact:true}).click();

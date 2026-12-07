@@ -5,11 +5,11 @@ import { fileURLToPath } from 'node:url';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const run = process.env.REGGIE_RUN || 'run-01';
 const out = path.join(root, 'evidence/local-v1.1.10', run);
-process.env.PLAYWRIGHT_BROWSERS_PATH = path.join(root, '.tooling/browsers');
 process.env.REGGIE_TEST_URL = 'http://127.0.0.1:5199';
 export default defineConfig({
   testDir: './tests',
-  testMatch: ['**/acceptance-*.spec.mjs', '**/tutorial.spec.mjs', '**/auth-ui.spec.mjs', '**/last-package.spec.mjs', '**/shared-login.spec.mjs', '**/review-login.spec.mjs'],
+  testMatch: ['**/acceptance-*.spec.mjs'],
+  forbidOnly: true,
   outputDir: path.join(out, 'test-results'),
   workers: 1, fullyParallel: false, retries: 0, maxFailures: 0,
   grepInvert: /Google entry and branding at 390px|Skip persists, keyboard stays in the guide, and empty\/mobile views|Spotlight and focus remain correct after scroll and viewport changes/,
@@ -28,6 +28,10 @@ export default defineConfig({
   projects: [
     { name: 'desktop-chrome', use: { viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false } },
   ],
-  webServer: { command: '"' + process.execPath + '" acceptance/serve-frozen.mjs', url: 'http://127.0.0.1:5199',
-    reuseExistingServer: true, timeout: 90_000, stdout: 'pipe', stderr: 'pipe' },
+  webServer: [
+    { command: '"' + process.execPath + '" acceptance/serve-frozen.mjs', url: 'http://127.0.0.1:5199',
+      reuseExistingServer: false, timeout: 90_000, stdout: 'pipe', stderr: 'pipe' },
+    { command: '"' + process.execPath + '" acceptance/serve-auth.mjs', url: 'http://127.0.0.1:9099',
+      reuseExistingServer: false, timeout: 90_000, stdout: 'pipe', stderr: 'pipe' },
+  ],
 });

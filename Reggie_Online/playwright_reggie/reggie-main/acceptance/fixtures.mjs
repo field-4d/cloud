@@ -2,6 +2,7 @@ import { test as base, expect } from '@playwright/test';
 
 export const ORIGIN = 'http://127.0.0.1:5199';
 export const EMAIL = 'researcher@example.invalid';
+export const SYSTEM_NAME = 'Development-Testing (Faculta)';
 export const OWNER = 'fixture-owner';
 export const MAC = 'aabbccddeeff';
 export const LIVE = 'FIXTURE LIVE';
@@ -83,7 +84,7 @@ export class SyntheticWorld {
         return route.fulfill({status:failure.status,json:{success:false,message:'Synthetic injected failure',error:'Synthetic injected failure'}});
       }
       if (path === '/api/permissions') return route.fulfill({json:{success:true,permissions:this.permissions || [
-        {email: EMAIL, owner: OWNER, mac_address: MAC, role:'admin',experiment:'*',device_name:'Synthetic greenhouse'},
+        {email: EMAIL, owner: OWNER, mac_address: MAC, role:'admin',experiment:'*',device_name:SYSTEM_NAME},
       ]}});
       if (method === 'GET' && path.endsWith('/metadata/experiments')) {
         const items = this.experiments.map(exp => ({...exp, active_count:this.sensors.filter(s=>s.exp_name===exp.exp_name && s.active_exp).length}));
@@ -148,7 +149,7 @@ export { expect };
 
 export async function openFixture(page, context, world, options = {}) {
   const role = options.role || 'admin';
-  const grants = options.grants || [{email:EMAIL,role,owner:OWNER,mac_address:MAC,experiment:role==='read'?LIVE:'*',device_name:'Synthetic greenhouse'}];
+  const grants = options.grants || [{email:EMAIL,role,owner:OWNER,mac_address:MAC,experiment:role==='read'?LIVE:'*',device_name:SYSTEM_NAME}];
   await context.addInitScript(({grants,seenDashboard,seenExperiment,skips})=>{
     window.__REGGIE_PICKER_FIXTURE__={email:'researcher@example.invalid',grants};
     if (seenDashboard) localStorage.setItem('field4d_dashboard_tutorial_seen_v1','1');

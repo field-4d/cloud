@@ -8,7 +8,7 @@ The application uses React, TypeScript, and Vite. A separate Node.js service han
 
 The current local revision is **Local v1.1.10**. There are two explanatory tutorials: Dashboard and New EXP. The shared Dashboard guide omits management-only controls for restricted viewers; it does not change permissions. Every step uses one or two short sentences, and navigation never requires configuration or saves real data.
 
-This change corresponds to the approved Local v1.1.10 source checkpoint. The local version badge was removed before this PR; existing checkpoints remain local and unchanged.
+This change corresponds to the approved Local v1.1.10 source checkpoint. The local version badge was removed before this PR; existing checkpoints remain local and unchanged. The PR follow-up adds reproducible test commands and a minimal GitHub Actions check; see the [browser-test setup](../playwright_reggie/reggie-main/README.md#reproducible-commands-pr-1-follow-up). A blank `.env.example` supplies the existing lint prerequisite, and the tutorial check injects a synthetic loopback API base into its mocked-fetch harness so `npm ci` and `npm run check` work without private environment settings. Application runtime source and backend contracts are unchanged by this follow-up.
 
 In pending-experiment assignment, choosing All gives Assign Selected a subtle mint heartbeat. It pauses during assignment, clears after successful assignment or selection/navigation changes, and respects reduced-motion preferences. Tutorial display freezing also pauses it.
 

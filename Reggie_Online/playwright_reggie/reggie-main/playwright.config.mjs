@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
+  testMatch: ['**/auth-ui.spec.mjs', '**/last-package.spec.mjs', '**/shared-login.spec.mjs', '**/review-login.spec.mjs', '**/tutorial.spec.mjs'],
   workers: 1,
   retries: 0,
   timeout: 120_000,

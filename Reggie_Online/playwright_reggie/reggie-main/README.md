@@ -1,5 +1,38 @@
 # Reggie Online browser checks
 
+## Reproducible commands (PR #1 follow-up)
+
+Use Node.js 22.12 or newer in the 22.x line and Desktop Google Chrome. From a clean clone:
+
+```sh
+cd Reggie_Online/Reggie-main
+npm ci
+npm run check
+cd ../playwright_reggie/reggie-main
+npm ci
+npx playwright install chrome ffmpeg
+```
+
+On Windows, use `npm.cmd`/`npx.cmd` if PowerShell blocks the `.ps1` wrappers. If Chrome is already installed, `npx playwright install ffmpeg` supplies the recording dependency. Linux CI uses `npx playwright install --with-deps chrome ffmpeg`. No private environment settings or Firebase login are needed for the synthetic commands below; the checked-in application `.env.example` contains setting names with blank values only.
+
+| Command from this test folder | Selection and prerequisites |
+| --- | --- |
+| `npm test` | Existing five test files (13 cases), against an already running app on `http://localhost:5173`; excludes acceptance and CI files. Original authentication/legacy/two-site prerequisites remain. This command retains its existing headed workflow and includes original mobile cases; those mobile cases are outside the current release validation scope. |
+| `npm run test:acceptance` | Only `acceptance-*.spec.mjs` (80 desktop cases). Automatically starts isolated Vite on 5199 and the pinned, Auth-only Firebase CLI emulator on 9099, using demo project `demo-reggie-acceptance`. No `.tooling` installation or manual emulator startup is needed. |
+| `npm run test:ci` | Exactly two headless Faculta START EXP cases on 5199, with synthetic component/API fixtures. Covers both disabled entry buttons before setup and explicit summary confirmation after Save/SKIP. Does not require the Auth emulator. Missing/skipped scenarios fail the result gate. |
+
+Append `-- --list` to any command to inspect selection without running browsers or starting servers. The commands select disjoint test files. Original tutorial coverage stays available through `npm test`; acceptance tutorial coverage remains in the isolated suite.
+
+All executed follow-up browser checks use synthetic **Development-Testing (Faculta)** grants/inventory. The acceptance fixtures block external browser traffic and mock all data-changing requests. Emulator HTTP is restricted to loopback; expected CLI remote-config warnings indicate those requests were blocked. The CLI reserves localhost hub/logging ports 4400/4500 in addition to 9099. Stop conflicting local test servers before running; neither suite reuses a possibly unrelated server on 5199 or 9099. `npm run emulator:auth` is available for standalone emulator inspection, but must be stopped before the automatic acceptance command.
+
+Acceptance HTML reports/recordings go under `evidence/local-v1.1.10/<REGGIE_RUN or run-01>/`. Choose a unique `REGGIE_RUN` to retain separate attempts. CI HTML/JSON/video/trace output goes under `.runtime/ci/`; preserve that directory before repeating a run if needed. These generated paths, dependency folders, logs, private environment files and checkpoints are excluded from Git.
+
+### GitHub Actions scope
+
+Proposed required check on `main`: **Reggie validation**, defined in `.github/workflows/reggie-check.yml`. It is reported on every PR to `main`; unrelated-project PRs complete without installing or testing Reggie. Relevant PRs run the application `npm ci` and `npm run check` first, then the two headless START EXP scenarios. Failure publishes only synthetic `.runtime/ci` evidence for seven days. The workflow has read-only repository permissions, uses no production credentials and performs no deployment. Nir can require this check in branch protection after confirming a successful run.
+
+Follow-up local validation: application `npm run check` exit 0 (all twelve stages, existing chunk warning); `npm run test:ci` exit 0 (2 passed); pinned-emulator session restoration/sign-out smoke exit 0 (1 passed). Initial missing-template, missing-FFmpeg and Windows import-path setup failures were corrected. Only discovery was run for the complete existing and acceptance suites; their historical results below are not new full-suite results. Real Google login, production permissions, live backend integration and Field4D SSO remain unverified by these synthetic checks.
+
 ## Completed Local v1.1.10 desktop testing phase
 
 Ori approved Local v1.1.10 as frozen and later limited this release to Desktop Chrome. The approved synthetic test plan is [TEST_PLAN_V1.1.10.md](TEST_PLAN_V1.1.10.md). `acceptance.config.mjs` now selects only Desktop Chrome and excludes the existing responsive-only cases. Passing desktop results are reused; only corrected test implementations were rerun after the scope change. Earlier mobile results and videos are preserved as out of scope.

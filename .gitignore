@@ -50,12 +50,16 @@
 # Keep .gitignore itself
 !.gitignore
 !README.md
+!/.github/
+!/.github/workflows/
+!/.github/workflows/reggie-check.yml
 
 # Never commit .env files (credentials, secrets)
 .env
 .env.*
 **/.env
 **/.env.*
+!/Reggie_Online/Reggie-main/.env.example
 
 # Never commit service-account key files
 fetch_google/read_BQ.json
