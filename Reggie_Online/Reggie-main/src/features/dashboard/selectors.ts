@@ -1,6 +1,7 @@
 import { DASHBOARD_ALL_TAB, DASHBOARD_INDEFINITE_TAB } from "./constants";
 import type {
   AppSensor,
+  ChecklistState,
   DashboardTab,
   Experiment,
   ReplacementInference,
@@ -19,6 +20,17 @@ import {
 
 export function isUnassignedSensor(sensor: AppSensor) {
   return !normalizeText(sensor.experiment) && !sensorHasReplacementMarkers(sensor);
+}
+
+export function isExperimentSetupComplete(checklist: ChecklistState) {
+  return checklist.names && checklist.coords && checklist.alerts && checklist.labels;
+}
+
+export function nextIncompleteSetupStep(checklist: ChecklistState, completed: keyof ChecklistState) {
+  // Navigation uses existing checkmarks; it never completes or skips a requirement.
+  const order: Array<keyof ChecklistState> = ["names", "coords", "alerts", "labels"];
+  const start = order.indexOf(completed) + 1;
+  return [...order.slice(start), ...order.slice(0, start)].find(step => !checklist[step]);
 }
 
 export function sensorStatusKind(sensor: AppSensor): SensorStatusKind {
@@ -43,14 +55,14 @@ export function sensorStatusKind(sensor: AppSensor): SensorStatusKind {
   return sensor.active_exp && sensorSeenWithinWindow(sensor) ? "active" : "inactive";
 }
 
-export function sensorStatusMeta(sensor: AppSensor) {
+export function sensorStatusMeta(sensor: AppSensor, now = Date.now()) {
   const kind = sensorStatusKind(sensor);
   if (kind === "replaced") {
     return { kind, label: "REPLACED", className: "replaced" as const };
   }
   // Transmission health is independent of experiment assignment and active_exp.
   const lastSeen = Date.parse(sensor.lastSeen);
-  const age = Date.now() - lastSeen;
+  const age = now - lastSeen;
   if (Number.isFinite(lastSeen) && age < 6 * 60 * 1000) {
     return { kind: "active" as const, label: "ACTIVE", className: "online" as const };
   }
@@ -62,10 +74,11 @@ export function sensorStatusMeta(sensor: AppSensor) {
 
 export function formatSensorCountSummary(
   visibleSensors: AppSensor[],
-  totalCount = visibleSensors.length
+  totalCount = visibleSensors.length,
+  now?: number
 ) {
   const activeCount = visibleSensors.filter(
-    (sensor) => sensorStatusMeta(sensor).kind === "active"
+    (sensor) => sensorStatusMeta(sensor, now).kind === "active"
   ).length;
   return `${visibleSensors.length}/${totalCount} visible · ${activeCount} active`;
 }

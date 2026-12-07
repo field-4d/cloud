@@ -1,10 +1,17 @@
-﻿import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+﻿import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { viewDuration, viewKey, type LeaseApi, type View, type Command, type Lease } from "./piLease";
+import useTutorialDisplay from "./useTutorialDisplay";
 
+const initialLeaseStatus = "Reading device lease";
 const Toolbar = createContext<ReactNode>(null);
-const LeaseExpiry = createContext(0);
-export function usePiLeaseExpiry() { return useContext(LeaseExpiry); }
-export function PiLiveToolbar() { return <>{useContext(Toolbar)}</>; }
+const LeaseState = createContext({ until: 0, ready: true });
+export function usePiLeaseExpiry() { return useContext(LeaseState).until; }
+export function usePiLiveReady() { return useContext(LeaseState).ready; }
+export function PiLiveToolbar({ frozen = false }: { frozen?: boolean } = {}) {
+  const controls = useContext(Toolbar);
+  const display = useTutorialDisplay(controls, frozen, "pi-live-toolbar");
+  return <>{display.value}</>;
+}
 
 const renewAt = 4 * 60_000;
 function clock(ms: number) {
@@ -34,10 +41,12 @@ function StopLiveControl({ disabled, onConfirm }: { disabled: boolean; onConfirm
       panel.current.style.left = (left - anchor.left) + "px";
     }
     function outside(event: MouseEvent) {
+      if (document.querySelector(".tourRoot[open]")) return;
       const target = event.target;
       if (target instanceof Node && !panel.current?.contains(target) && !trigger.current?.contains(target)) dismiss();
     }
     function escape(event: KeyboardEvent) {
+      if (document.querySelector(".tourRoot[open]")) return;
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); dismiss(); }
     }
     position();
@@ -73,7 +82,7 @@ export function PiLiveProvider({ initial, api, children }: { initial: View; api:
   const [view, renderView] = useState(initial);
   const current = useRef(initial);
   const [now, setNow] = useState(Date.now);
-  const [status, setStatus] = useState("Reading device lease");
+  const [status, setStatus] = useState(initialLeaseStatus);
   const [lease, setLease] = useState<Lease>();
   const [busy, setBusy] = useState(false);
   const perform = useRef<(intent?: Command) => void>(() => {});
@@ -168,6 +177,8 @@ export function PiLiveProvider({ initial, api, children }: { initial: View; api:
 
   const active = view.optedIn && !view.stopped && remaining > 0;
   const deviceActive = Boolean(lease && lease.until > now);
+  const ready = !api || status !== initialLeaseStatus;
+  const leaseState = useMemo(() => ({ until: lease?.until ?? 0, ready }), [lease?.until, ready]);
   const controls = <section className="pi-live" aria-label="Pi LIVE viewing">
     <strong>Pi LIVE</strong>{api ? <>
       <span role="status">{lease && lease.until > 0 && !deviceActive && status !== "Stop requested" ? "Device lease expired" : status}</span>
@@ -179,5 +190,5 @@ export function PiLiveProvider({ initial, api, children }: { initial: View; api:
       {active && remaining <= 120_000 && <span role="status">Continue LIVE for another 30 minutes?</span>}
     </> : <span role="status">Pi LIVE needs an owner and a valid device MAC. Check this system’s Field4D registration and reopen the dashboard.</span>}
   </section>;
-  return <LeaseExpiry.Provider value={lease?.until ?? 0}><Toolbar.Provider value={controls}>{children}</Toolbar.Provider></LeaseExpiry.Provider>;
+  return <LeaseState.Provider value={leaseState}><Toolbar.Provider value={controls}>{children}</Toolbar.Provider></LeaseState.Provider>;
 }

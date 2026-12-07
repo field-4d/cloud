@@ -8,9 +8,13 @@ type ExperimentFilter = string | null;
 type SnapshotGroup = Map<string, ApiSensorRecord>;
 type SnapshotCache = { scope: string; groups: Map<ExperimentFilter, SnapshotGroup> };
 
+export function sensorSnapshotScope(owner: string, mac: string, filters: ExperimentFilter[]) {
+  return JSON.stringify([owner, mac, [...new Set(filters)].sort()]);
+}
+
 export function useSensorSnapshots(inventory: AppSensor[], owner: string, mac: string,
-  filters: ExperimentFilter[], lastSeen: boolean) {
-  const scope = JSON.stringify([owner, mac, [...new Set(filters)].sort()]);
+  filters: ExperimentFilter[], lastSeen: boolean, onSettled?: (scope: string) => void) {
+  const scope = sensorSnapshotScope(owner, mac, filters);
   const [cache, setCache] = useState<SnapshotCache>();
   useSensorPolling(owner && mac && filters.length ? scope : null, lastSeen, async signal => {
     await Promise.all([...new Set(filters)].map(async experiment => {
@@ -27,6 +31,7 @@ export function useSensorSnapshots(inventory: AppSensor[], owner: string, mac: s
         if (!signal.aborted) console.warn("Sensor snapshot request failed", error);
       }
     }));
+    if (!signal.aborted) onSettled?.(scope);
   });
 
   return useMemo(() => {

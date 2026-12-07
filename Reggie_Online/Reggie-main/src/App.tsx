@@ -1,13 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSensorPolling } from "./features/dashboard/useSensorPolling";
-import { useSensorSnapshots } from "./features/dashboard/useSensorSnapshots";
+import { sensorSnapshotScope, useSensorSnapshots } from "./features/dashboard/useSensorSnapshots";
 import "./App.css";
 import { Download, X } from "lucide-react";
 import SettingsPage from "./SettingsPage";
 import AlertPage from "./AlertPage";
 import { gsap } from "gsap";
-import OnboardingTour, { type TourStep } from "./OnboardingTour";
+import OnboardingTour, { type TourPanel } from "./OnboardingTour";
+import useReggieTutorial from "./useReggieTutorial";
+import useTutorialDisplay from "./useTutorialDisplay";
+import { usePiLiveReady } from "./PiLive";
 import {
   assertExperimentCsvUploadSucceeded,
   buildExperimentCsv,
@@ -31,7 +34,6 @@ import {
   DASHBOARD_ALL_TAB,
   DASHBOARD_INDEFINITE_TAB,
   SWAP_REASON_OPTIONS,
-  TOUR_KEY,
   UNSET_COORDINATE_VALUE,
 } from "./features/dashboard/constants";
 import {
@@ -66,12 +68,15 @@ import {
   canDeleteSensor,
   compareSensorNames,
   getReplacementDisplayValue,
+  isExperimentSetupComplete,
+  nextIncompleteSetupStep,
   isUnassignedSensor,
   sensorStatusKind,
 } from "./features/dashboard/selectors";
 import type {
   AppSensor,
   BatchCoordinateDraft,
+  ChecklistState,
   DashboardTabKey,
   Experiment,
   HomePiOption,
@@ -492,6 +497,8 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
   const selectedOwner = connection.owner;
   const selectedMacAddress = connection.mac_address;
   const selectedPiLabel = connection.pi_label;
+  const connectionDataScope = JSON.stringify([selectedOwner, selectedMacAddress]);
+  const tutorialScope = JSON.stringify([selectedOwner, selectedMacAddress, connection.email]);
 
   const [experiments, setExperiments] = useState<Experiment[]>(entry?.experiment ? [entry.experiment] : []);
   const [selectedExperiment, setSelectedExperiment] = useState<Experiment | null>(entry?.experiment ?? null);
@@ -551,6 +558,11 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
   }, [homePiOptions]);
 
   const [inventory, setSensors] = useState<AppSensor[]>([]);
+  const [metadataReady, setMetadataReady] = useState<{ connection: string; experimentId: string | null }>();
+  const [metadataLoading, setMetadataLoading] = useState(false);
+  const [experimentsReadyScope, setExperimentsReadyScope] = useState("");
+  const [snapshotReadyScope, setSnapshotReadyScope] = useState("");
+  const [preparingTutorialExperiment, setPreparingTutorialExperiment] = useState(false);
   const sensorsRef = useRef<AppSensor[]>([]);
   const pendingPingEventRef = useRef<PendingPingEvent | null>(null);
   const pingSensorLoadsRef = useRef(new Set<string>());
@@ -572,6 +584,10 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
   const [startSummaryExpanded, setStartSummaryExpanded] = useState(true);
   const [startingExperiment, setStartingExperiment] = useState(false);
   const [assignSelection, setAssignSelection] = useState<Record<string, boolean>>({});
+  const [assignSelectionPrompt, setAssignSelectionPrompt] = useState(false);
+  const [setupAdvance, setSetupAdvance] = useState<{
+    step: keyof ChecklistState; experimentKey: string; tabKey: string; requireOpen: boolean;
+  } | null>(null);
   const [assigningSensors, setAssigningSensors] = useState(false);
   const [noticeMessage, setNoticeMessage] = useState("");
   const [csvValidationError, setCsvValidationError] = useState("");
@@ -628,7 +644,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
     ? [...inventoryExperiments(selectedExperiment, experiments).map(exp => getExperimentName(exp, exp.id)), ""]
     : [null];
   const sensors = useSensorSnapshots(inventory, selectedOwner, selectedMacAddress,
-    dashboardOpen ? snapshotFilters : [], sortKey === "lastSeen");
+    dashboardOpen ? snapshotFilters : [], sortKey === "lastSeen", setSnapshotReadyScope);
   const [sortAscending, setSortAscending] = useState<Record<UiSortKey, boolean>>({
     name: true,
     lastSeen: false,
@@ -654,9 +670,6 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
     undefined
   );
 
-  const [tourActive, setTourActive] = useState(false);
-  const [tourStepIndex, setTourStepIndex] = useState(0);
-  const [allowedSelector, setAllowedSelector] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -680,7 +693,6 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
     setAlertsModalOpen(false);
     setHomeNavigationLocked(false);
     setDashboardOpen(true);
-    setTourActive(false);
   }, [focusedAlertId]);
 
   useEffect(() => {
@@ -733,7 +745,6 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
     canManageSelectedExperiment,
     canTransferFiles,
     checklistState,
-    allChecklistStepsComplete,
     mapSourceSensors,
   } = useDashboardSensors({
     sensors,
@@ -770,6 +781,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
     alerts: checklistState.alerts || skippedSetupSteps.alerts,
     labels: checklistState.labels || skippedSetupSteps.labels,
   };
+  const allChecklistStepsComplete = isExperimentSetupComplete(setupChecklistState);
 
   function skipOptionalSetupStep(step: OptionalSetupStep) {
     if (!selectedExperiment || !selectedSetupSkipKey) {
@@ -789,16 +801,18 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
     });
   }
 
-  function skipOptionalSetupStepAndClose(step: OptionalSetupStep) {
-    skipOptionalSetupStep(step);
-
-    if (step === "coords") {
-      closeBatchCoordinatesModal();
-    } else if (step === "alerts") {
-      closeAlertsModal();
-    } else {
-      closeLabelsModal();
+  function queueSetupAdvance(step: keyof ChecklistState, requireOpen = true) {
+    if (!selectedExperiment || !canManageSelectedExperiment || normalizeExperimentStatus(selectedExperiment.status) !== "PENDING") {
+      return false;
     }
+    setSetupAdvance({ step, experimentKey: getExperimentIdentity(selectedExperiment), tabKey: selectedTabKey, requireOpen });
+    return true;
+  }
+
+  function skipOptionalSetupStepAndAdvance(step: OptionalSetupStep) {
+    if (!selectedExperiment || !canManageSelectedExperiment || normalizeExperimentStatus(selectedExperiment.status) !== "PENDING") return;
+    skipOptionalSetupStep(step);
+    queueSetupAdvance(step);
   }
 
   function clearSetupSkips(experiment: Experiment) {
@@ -928,6 +942,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
       setCachedPendingExperiments(owner, mac_address, cachedPendingExperiments);
 
       setExperiments(nextExperiments);
+      setExperimentsReadyScope(JSON.stringify([owner, mac_address]));
       setSelectedExperiment((current) => {
         if (!current) {
           return current;
@@ -969,34 +984,40 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
     signal?: AbortSignal
   ) {
     const loadSequence = ++sensorLoadSequenceRef.current;
-    const mapped = await loadExperimentSensors(exp, experimentSource ?? experiments, "metadata", signal);
-    if (signal?.aborted || loadSequence !== sensorLoadSequenceRef.current) {
-      return;
+    setMetadataLoading(true);
+    try {
+      const mapped = await loadExperimentSensors(exp, experimentSource ?? experiments, "metadata", signal);
+      if (signal?.aborted || loadSequence !== sensorLoadSequenceRef.current) {
+        return;
+      }
+
+      const derivedStatus = normalizeExperimentStatus(exp.status);
+      const statusSyncedExperiment = { ...exp, status: derivedStatus };
+
+      if (derivedStatus === "PENDING") {
+        cachePendingExperiment(statusSyncedExperiment);
+      } else {
+        removeCachedPendingExperiment(statusSyncedExperiment);
+      }
+
+      sensorsRef.current = mapped;
+      setSensors(mapped);
+      setMetadataReady({ connection: JSON.stringify([exp.owner, exp.mac_address]), experimentId: exp.id });
+      setExperiments((current) =>
+        current.map((experiment) =>
+          experiment.id === exp.id || experiment.name === exp.name
+            ? { ...experiment, status: derivedStatus }
+            : experiment
+        )
+      );
+      setSelectedExperiment((current) =>
+        current && (current.id === exp.id || current.name === exp.name)
+          ? { ...current, status: derivedStatus }
+          : current
+      );
+    } finally {
+      if (loadSequence === sensorLoadSequenceRef.current) setMetadataLoading(false);
     }
-
-    const derivedStatus = normalizeExperimentStatus(exp.status);
-    const statusSyncedExperiment = { ...exp, status: derivedStatus };
-
-    if (derivedStatus === "PENDING") {
-      cachePendingExperiment(statusSyncedExperiment);
-    } else {
-      removeCachedPendingExperiment(statusSyncedExperiment);
-    }
-
-    sensorsRef.current = mapped;
-    setSensors(mapped);
-    setExperiments((current) =>
-      current.map((experiment) =>
-        experiment.id === exp.id || experiment.name === exp.name
-          ? { ...experiment, status: derivedStatus }
-          : experiment
-      )
-    );
-    setSelectedExperiment((current) =>
-      current && (current.id === exp.id || current.name === exp.name)
-        ? { ...current, status: derivedStatus }
-        : current
-    );
   }
 
   async function loadSensorsForCurrentPi(
@@ -1005,13 +1026,19 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
     signal?: AbortSignal
   ) {
     const loadSequence = ++sensorLoadSequenceRef.current;
-    const mapped = await fetchPiSensors(owner, mac_address, "metadata", signal);
-    if (signal?.aborted || loadSequence !== sensorLoadSequenceRef.current) {
-      return;
-    }
+    setMetadataLoading(true);
+    try {
+      const mapped = await fetchPiSensors(owner, mac_address, "metadata", signal);
+      if (signal?.aborted || loadSequence !== sensorLoadSequenceRef.current) {
+        return;
+      }
 
-    sensorsRef.current = mapped;
-    setSensors(mapped);
+      sensorsRef.current = mapped;
+      setSensors(mapped);
+      setMetadataReady({ connection: JSON.stringify([owner, mac_address]), experimentId: null });
+    } finally {
+      if (loadSequence === sensorLoadSequenceRef.current) setMetadataLoading(false);
+    }
   }
 
   async function startExperiment() {
@@ -1022,7 +1049,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
     setSettingsDropdownOpen(false);
 
     if (!allChecklistStepsComplete) {
-      setNoticeMessage("Review and save sensor locations before starting the experiment.");
+      setNoticeMessage("All four setup checkmarks must be green before starting the experiment.");
       return false;
     }
 
@@ -1837,6 +1864,10 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
   }, [selectedExperiment?.id]);
 
   useEffect(() => {
+    setAssignSelectionPrompt(false);
+  }, [selectedExperiment?.id, selectedTabKey, selectedOwner, selectedMacAddress]);
+
+  useEffect(() => {
     setActivityFilters({
       active: true,
       delayed: true,
@@ -2181,85 +2212,52 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
     };
   }, [selectedMacAddress, selectedOwner]);
 
-  useEffect(() => {
-    if (tourActive && tourStepIndex === 2) {
-      setSortDropdownOpen(true);
-    }
-  }, [tourActive, tourStepIndex]);
-
-  const hasSensors = sensors.length > 0;
   const showDashboard = dashboardOpen || Boolean(selectedExperiment);
   const canAssignSensorsToSelectedExperiment =
     canManageSelectedExperiment &&
     (selectedExperiment?.status !== "LIVE" || ALLOW_ASSIGN_TO_LIVE_EXPERIMENTS);
 
-  const tourSteps: TourStep[] = useMemo(
-    () => [
-      {
-        id: "pick_experiment",
-        title: "התחלה",
-        body: "נכנסים דרך Open Dashboard ואז עוברים בין הניסויים מהכותרת העליונה.",
-        hideBack: true,
-        nextLabel: "המשך",
-      },
-      {
-        id: "open_options",
-        title: "אפשרויות תצוגה",
-        body: "פותחים את תפריט המיון ובוחרים מיקום, זמן שידור אחרון, פעילות, תווית או קואורדינטות.",
-        target: '[data-tour="main-options"]',
-        requireClick: true,
-      },
-      {
-        id: "apply_arrange",
-        title: "החלת סידור",
-        body: "בוחרים שדה למיון. לחיצה נוספת הופכת את הכיוון, ו־Apply סוגר את התפריט.",
-        target: '[data-tour="main-apply"]',
-        requireClick: true,
-      },
-      hasSensors
-        ? {
-            id: "open_sensor",
-            title: "פתיחת חיישן",
-            body: "לוחצים על חיישן כדי לראות פרטים בזמן אמת.",
-            target: '[data-tour="main-open-sensor"]',
-            requireClick: true,
-          }
-        : {
-            id: "open_sensor",
-            title: "פתיחת חיישן",
-            body: "אין עדיין חיישנים בניסוי הזה — בינתיים אפשר להמשיך.",
-            requireClick: false,
-            nextLabel: "המשך",
-          },
-      {
-        id: "go_settings",
-        title: "הגדרות",
-        body: "בתפריט ההגדרות מנהלים את הניסוי, ההתראות והתוויות, ופותחים את המפה התלת־ממדית.",
-        target: '[data-tour="main-settings"]',
-        requireClick: true,
-      },
-      {
-        id: "settings_upload",
-        title: "מיקום חיישנים",
-        body: "מזינים קואורדינטות X, Y ו־Z לחיישנים. העלאת תמונות אינה זמינה במסך הזה.",
-        target: '[data-tour="settings-upload"]',
-        nextLabel: "סיום",
-      },
-    ],
-    [hasSensors]
-  );
-
-  useEffect(() => {
-    try {
-      const seen = localStorage.getItem(TOUR_KEY) === "1";
-      if (!seen) {
-        setTourActive(true);
-        setTourStepIndex(0);
-      }
-    } catch {
-      return;
+  const showTutorialPanel = useCallback((panel?: TourPanel) => {
+    setSortDropdownOpen(panel === "sort");
+    setFilterDropdownOpen(panel === "activity" || panel === "labels");
+    setSettingsDropdownOpen(panel === "settings");
+    if (panel === "activity" || panel === "labels") {
+      setFilterTab(panel === "activity" ? "activity" : "label");
     }
   }, []);
+  const piLiveReady = usePiLiveReady();
+  const tutorialDataReady = !metadataLoading && metadataReady?.connection === connectionDataScope
+    && experimentsReadyScope === connectionDataScope
+    && (!canManageSelectedExperiment || metadataReady.experimentId === selectedExperiment?.id)
+    && snapshotReadyScope === sensorSnapshotScope(selectedOwner, selectedMacAddress, dashboardOpen ? snapshotFilters : []);
+  const tutorialUiReady = !preparingTutorialExperiment && ![
+    selectedSensor, newExperimentModalOpen, endExperimentModalOpen, startSummaryModalOpen,
+    swapSourceSensor, labelsModalOpen, namesModalOpen, coordinatesModalOpen, alertsModalOpen,
+    mapModalOpen, csvEditorDocument, csvValidationError, noticeMessage, pingToastSensor,
+    deleteConfirmSensor, startingExperiment, endingExperiment, assigningSensors, csvUploading, setupAdvance,
+  ].some(Boolean);
+  const tutorial = useReggieTutorial({
+    enabled: showDashboard && screen === "main" && !focusedAlertId,
+    ready: tutorialDataReady && tutorialUiReady && piLiveReady,
+    scope: tutorialScope,
+    onPanel: showTutorialPanel,
+  });
+  const display = useTutorialDisplay({
+    selectedExperiment, selectedTabKey, dashboardPiName, dashboardTabs, sensorCountSummary,
+    activityFilters, labelFilters, sortKey, canTransferFiles, canManageSelectedExperiment,
+    canAssignSensorsToSelectedExperiment, currentExperimentSensors, baseTabSensors, assignableSensors,
+    assignSelection, assigningSensors, assignSelectionPrompt, setupChecklistState, allChecklistStepsComplete,
+    pingedSensorId, deleteModeActive, deleteSelection, deletingSelectedSensors,
+    getReplacementDisplayValue: getReplacementDisplayText,
+  }, tutorial.active, tutorialScope);
+  const view = display.value;
+  const priorFilterTab = useRef(filterTab);
+  const wasTutorialActive = useRef(false);
+  useEffect(() => {
+    if (tutorial.active && !wasTutorialActive.current) priorFilterTab.current = filterTab;
+    if (!tutorial.active && wasTutorialActive.current) setFilterTab(priorFilterTab.current);
+    wasTutorialActive.current = tutorial.active;
+  }, [filterTab, tutorial.active]);
 
   const metadataScope = dashboardOpen && selectedOwner && selectedMacAddress
     ? JSON.stringify([selectedOwner, selectedMacAddress, selectedExperiment?.id, selectedExperiment?.status,
@@ -2396,9 +2394,6 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
 
     await loadSensorsForExperiment(normalized, experimentList);
 
-    if (tourActive && tourSteps[tourStepIndex]?.id === "pick_experiment") {
-      setTourStepIndex((index) => Math.min(index + 1, tourSteps.length - 1));
-    }
   }
 
   async function openConnectedDashboard() {
@@ -2434,6 +2429,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
         const allPiSensors = await fetchPiSensors(option.owner, option.mac_address, "metadata");
         sensorsRef.current = allPiSensors;
         setSensors(allPiSensors);
+        setMetadataReady({ connection: JSON.stringify([option.owner, option.mac_address]), experimentId: null });
         setExperiments([]);
         setSelectedExperiment(null);
         setSelectedTabKey(DASHBOARD_ALL_TAB);
@@ -3324,7 +3320,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
     }
 
     if (!allChecklistStepsComplete) {
-      setNoticeMessage("Review and save sensor locations before starting the experiment.");
+      setNoticeMessage("All four setup checkmarks must be green before starting the experiment.");
       return;
     }
 
@@ -3493,6 +3489,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
       return;
     }
 
+    setPreparingTutorialExperiment(true);
     const localExperiment: Experiment = {
       id: experimentName,
       name: experimentName,
@@ -3518,10 +3515,16 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
     setSelectedExperiment(localExperiment);
     setSelectedTabKey(localExperiment.name);
     closeNewExperimentModal();
-    await loadSensorsForExperiment(localExperiment, [...experiments, localExperiment]);
+    try {
+      await loadSensorsForExperiment(localExperiment, [...experiments, localExperiment]);
+      tutorial.startFirstExperiment();
+    } finally {
+      setPreparingTutorialExperiment(false);
+    }
   }
 
   function toggleAssignableSelection(sensorId: string) {
+    setAssignSelectionPrompt(false);
     setAssignSelection((current) => ({
       ...current,
       [sensorId]: !current[sensorId],
@@ -3529,6 +3532,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
   }
 
   function setAssignableSelection(nextValue: boolean) {
+    setAssignSelectionPrompt(nextValue && assignableSensors.length > 0);
     setAssignSelection((current) => {
       const next = { ...current };
       assignableSensors.forEach((sensor) => {
@@ -3602,6 +3606,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
       cachePendingExperiment(nextExperiment);
       setSelectedExperiment(nextExperiment);
       setAssignSelection({});
+      setAssignSelectionPrompt(false);
       await loadSensorsForExperiment(nextExperiment, list);
     } catch (error) {
       console.error("Failed to assign sensors", error);
@@ -3696,7 +3701,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
         return next;
       });
 
-      closeBatchNamesModal();
+      if (!queueSetupAdvance("names")) closeBatchNamesModal();
     } catch (error) {
       console.error("Failed to save sensor locations", error);
       setNoticeMessage("Failed to save the sensor locations.");
@@ -3891,10 +3896,11 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
             .map(formatMissingCoordinateSensor)
             .join(", ")}.`
         );
+        queueSetupAdvance("coords");
         return;
       }
 
-      closeBatchCoordinatesModal();
+      if (!queueSetupAdvance("coords")) closeBatchCoordinatesModal();
     } catch (error) {
       console.error("Failed to save coordinates", error);
       setNoticeMessage("Failed to save the coordinates.");
@@ -4542,6 +4548,30 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
     return Object.values(selectedLabelIds).filter(Boolean).length;
   }, [selectedLabelIds]);
 
+  useEffect(() => {
+    if (!setupAdvance || tutorial.active) return;
+    setSetupAdvance(null);
+    if (!selectedExperiment || !canManageSelectedExperiment
+      || normalizeExperimentStatus(selectedExperiment.status) !== "PENDING"
+      || getExperimentIdentity(selectedExperiment) !== setupAdvance.experimentKey
+      || selectedTabKey !== setupAdvance.tabKey || !setupChecklistState[setupAdvance.step]) return;
+
+    const openSections = { names: namesModalOpen, coords: coordinatesModalOpen, alerts: alertsModalOpen, labels: labelsModalOpen };
+    if (setupAdvance.requireOpen && !openSections[setupAdvance.step]) return;
+    if (setupAdvance.step === "names") closeBatchNamesModal();
+    else if (setupAdvance.step === "coords") closeBatchCoordinatesModal();
+    else if (setupAdvance.step === "alerts") closeAlertsModal();
+    else closeLabelsModal();
+
+    const next = nextIncompleteSetupStep(setupChecklistState, setupAdvance.step);
+    if (next === "names") openBatchNamesModal();
+    else if (next === "coords") openBatchCoordinatesModal();
+    else if (next === "alerts") openAlertsModal();
+    else if (next === "labels") openLabelsModal();
+  }, [setupAdvance, tutorial.active, selectedExperiment, selectedTabKey, canManageSelectedExperiment,
+    setupChecklistState.names, setupChecklistState.coords, setupChecklistState.alerts, setupChecklistState.labels,
+    namesModalOpen, coordinatesModalOpen, alertsModalOpen, labelsModalOpen]);
+
   function selectFilteredLabelSensors(nextValue: boolean) {
     setSelectedLabelIds((current) => {
       const next = { ...current };
@@ -4674,7 +4704,6 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
 
       setLabelDraftName("");
       setSelectedLabelIds({});
-      setLabelsTab("view");
     } catch (error) {
       console.error("Failed to apply label", error);
       setNoticeMessage("Failed to apply the label.");
@@ -4757,7 +4786,6 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
 
       setLabelDraftName("");
       setSelectedLabelIds({});
-      setLabelsTab("view");
     } catch (error) {
       console.error("Failed to remove label", error);
       setNoticeMessage("Failed to remove the label.");
@@ -4803,7 +4831,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
   if (screen === "settings") {
     return (
       <>
-        <div className={allowedSelector ? "tourLocked" : ""}>
+        <div>
           <SettingsPage
             experimentName={selectedExperiment?.name || selectedExperiment?.id}
             experimentLocation={selectedExperiment?.greenhouse}
@@ -4862,33 +4890,13 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
         </div>
 
         <OnboardingTour
-          active={tourActive}
-          stepIndex={tourStepIndex}
-          steps={tourSteps}
-          onNext={() => {
-            if (tourStepIndex >= tourSteps.length - 1) {
-              setTourActive(false);
-              setAllowedSelector(null);
-              try {
-                localStorage.setItem(TOUR_KEY, "1");
-              } catch {
-                return;
-              }
-            } else {
-              setTourStepIndex((index) => Math.min(index + 1, tourSteps.length - 1));
-            }
-          }}
-          onBack={() => setTourStepIndex((index) => Math.max(0, index - 1))}
-          onClose={() => {
-            setTourActive(false);
-            setAllowedSelector(null);
-            try {
-              localStorage.setItem(TOUR_KEY, "1");
-            } catch {
-              return;
-            }
-          }}
-          setAllowedSelector={setAllowedSelector}
+          active={tutorial.active}
+          label={tutorial.label}
+          stepIndex={tutorial.stepIndex}
+          steps={tutorial.steps}
+          onNext={tutorial.next}
+          onBack={tutorial.back}
+          onClose={tutorial.finish}
         />
       </>
     );
@@ -4896,7 +4904,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
 
   return (
     <>
-      {pingToastSensor &&
+      {!tutorial.active && pingToastSensor &&
         typeof document !== "undefined" &&
         createPortal(
           <div
@@ -4920,7 +4928,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
           </div>,
           document.body
         )}
-      <div className={`appRoot appTheme ${allowedSelector ? "tourLocked" : ""}`}>
+      <div className={`appRoot appTheme ${tutorial.active ? "tutorial-display-frozen" : ""}`}>
         <input
           ref={csvInputRef}
           type="file"
@@ -4938,21 +4946,23 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
 
         {showDashboard && (
           <DashboardHeader
+            tutorialActive={tutorial.active}
             onSignOut={entry?.onSignOut}
-            selectedExperiment={selectedExperiment}
-            piName={dashboardPiName}
-            dashboardTabs={dashboardTabs}
-            selectedTabKey={selectedTabKey}
-            sensorCountSummary={sensorCountSummary}
+            selectedExperiment={view.selectedExperiment}
+            piName={view.dashboardPiName}
+            dashboardTabs={view.dashboardTabs}
+            selectedTabKey={view.selectedTabKey}
+            sensorCountSummary={view.sensorCountSummary}
             sortDropdownOpen={sortDropdownOpen}
             filterDropdownOpen={filterDropdownOpen}
             settingsDropdownOpen={settingsDropdownOpen}
             filterTab={filterTab}
-            sortKey={sortKey}
-            activityFilters={activityFilters}
-            labelFilters={labelFilters}
-            canTransferFiles={canTransferFiles}
-            canManageSelectedExperiment={canManageSelectedExperiment}
+            sortKey={view.sortKey}
+            activityFilters={view.activityFilters}
+            labelFilters={view.labelFilters}
+            canTransferFiles={view.canTransferFiles}
+            canManageSelectedExperiment={view.canManageSelectedExperiment}
+            allChecklistStepsComplete={view.allChecklistStepsComplete}
             onGoHome={() => {
               if (entry) {
                 entry.back();
@@ -5009,6 +5019,10 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
             }}
             onOpenNewExperiment={() => setNewExperimentModalOpen(true)}
             onToggleSettingsDropdown={() => setSettingsDropdownOpen((current) => !current)}
+            onViewTutorial={() => tutorial.start(
+              canManageSelectedExperiment && selectedExperiment?.status === "PENDING"
+                ? "experiment" : "dashboard",
+            )}
             onStartExperiment={() => {
               openStartExperimentSummary();
             }}
@@ -5051,20 +5065,22 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
           />
         ) : (
           <DashboardContent
-            currentExperimentSensors={currentExperimentSensors}
-            baseTabSensors={baseTabSensors}
-            assignableSensors={assignableSensors}
-            canManageSelectedExperiment={canManageSelectedExperiment}
-            canAssignSensorsToSelectedExperiment={canAssignSensorsToSelectedExperiment}
-            selectedExperiment={selectedExperiment}
-            assignSelection={assignSelection}
-            assigningSensors={assigningSensors}
-            checklistState={setupChecklistState}
-            allChecklistStepsComplete={allChecklistStepsComplete}
-            pingedSensorId={pingedSensorId}
-            deleteModeActive={deleteModeActive}
-            deleteSelection={deleteSelection}
-            deletingSelectedSensors={deletingSelectedSensors}
+            displayNow={tutorial.active ? display.now : undefined}
+            currentExperimentSensors={view.currentExperimentSensors}
+            baseTabSensors={view.baseTabSensors}
+            assignableSensors={view.assignableSensors}
+            canManageSelectedExperiment={view.canManageSelectedExperiment}
+            canAssignSensorsToSelectedExperiment={view.canAssignSensorsToSelectedExperiment}
+            selectedExperiment={view.selectedExperiment}
+            assignSelection={view.assignSelection}
+            assigningSensors={view.assigningSensors}
+            assignSelectionPrompt={view.assignSelectionPrompt}
+            checklistState={view.setupChecklistState}
+            allChecklistStepsComplete={view.allChecklistStepsComplete}
+            pingedSensorId={view.pingedSensorId}
+            deleteModeActive={view.deleteModeActive}
+            deleteSelection={view.deleteSelection}
+            deletingSelectedSensors={view.deletingSelectedSensors}
             registerSensorEl={registerSensorEl}
             onSensorClick={handleSensorCardClick}
             onSensorDoubleClick={handleSensorCardDoubleClick}
@@ -5089,7 +5105,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
               openStartExperimentSummary();
             }}
             copyText={copyText}
-            getReplacementDisplayValue={getReplacementDisplayText}
+            getReplacementDisplayValue={view.getReplacementDisplayValue}
           />
         )}
 
@@ -5158,6 +5174,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
 
         {startSummaryModalOpen && (
           <StartExperimentSummaryModal
+            canStart={allChecklistStepsComplete}
             sensors={startableExperimentSensors}
             alertAssignments={alertAssignments}
             expanded={startSummaryExpanded}
@@ -5602,7 +5619,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
                       <button
                         type="button"
                         className="setup-modal-skip-button"
-                        onClick={() => skipOptionalSetupStepAndClose("coords")}
+                        onClick={() => skipOptionalSetupStepAndAdvance("coords")}
                         disabled={skippedSetupSteps.coords}
                       >
                         {skippedSetupSteps.coords
@@ -5787,6 +5804,26 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
 
         {alertsModalOpen && (
           <div className="modal-overlay active">
+            {normalizeExperimentStatus(selectedExperiment?.status) === "PENDING" ? (
+              <div className="modal-content setup-coming-soon-modal" onClick={event => event.stopPropagation()}>
+                <div className="modal-header">
+                  <h2 className="modal-title">Alerts</h2>
+                  <button type="button" className="experiment-modal-close" aria-label="Close Alerts" onClick={closeAlertsModal}>
+                    <X size={20} />
+                  </button>
+                </div>
+                <p className="batch-modal-copy">Alert setup is coming soon. Choose SKIP to continue without configuring alerts.</p>
+                <button type="button" className="settingsPrimaryButton" disabled>
+                  Alerts <span className="settings-coming-soon">COMING SOON</span>
+                </button>
+                <div className="setup-completion-actions">
+                  <button type="button" className="setup-modal-skip-button"
+                    onClick={() => skipOptionalSetupStepAndAdvance("alerts")} disabled={setupChecklistState.alerts}>
+                    {setupChecklistState.alerts ? "Alerts Completed" : "SKIP"}
+                  </button>
+                </div>
+              </div>
+            ) : (
             <AlertPage
               embedded
               experimentId={selectedExperiment?.id ?? null}
@@ -5811,16 +5848,10 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
               assignments={alertAssignments}
               onApply={setAlertAssignments}
               onBack={closeAlertsModal}
-              onSkip={
-                normalizeExperimentStatus(selectedExperiment?.status) === "PENDING" &&
-                !checklistState.alerts
-                  ? () => skipOptionalSetupStepAndClose("alerts")
-                  : undefined
-              }
-              setupSkipped={skippedSetupSteps.alerts}
               focusAlertId={focusedAlertId}
               focusAlertTarget={focusedAlertTarget}
             />
+            )}
           </div>
         )}
 
@@ -5845,7 +5876,7 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
                       <button
                         type="button"
                         className="setup-modal-skip-button"
-                        onClick={() => skipOptionalSetupStepAndClose("labels")}
+                        onClick={() => skipOptionalSetupStepAndAdvance("labels")}
                         disabled={skippedSetupSteps.labels}
                       >
                         {skippedSetupSteps.labels
@@ -6040,11 +6071,20 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
                   )}
                 </div>
               </div>
+              {normalizeExperimentStatus(selectedExperiment?.status) === "PENDING" && (
+                <div className="setup-completion-actions">
+                  <button type="button" className="settingsPrimaryButton"
+                    onClick={() => queueSetupAdvance("labels")}
+                    disabled={applyingLabels || !setupChecklistState.labels}>
+                    Complete Labels
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
 
-        {noticeMessage && (
+        {!tutorial.active && noticeMessage && (
           <div className="modal-overlay active">
             <div className="notice-modal" onClick={(event) => event.stopPropagation()}>
               <h3>Notice</h3>
@@ -6297,33 +6337,13 @@ export default function App({ entry }: { entry?: DashboardEntry }) {
       </div>
 
       <OnboardingTour
-        active={tourActive}
-        stepIndex={tourStepIndex}
-        steps={tourSteps}
-        onNext={() => {
-          if (tourStepIndex >= tourSteps.length - 1) {
-            setTourActive(false);
-            setAllowedSelector(null);
-            try {
-              localStorage.setItem(TOUR_KEY, "1");
-            } catch {
-              return;
-            }
-          } else {
-            setTourStepIndex((index) => Math.min(index + 1, tourSteps.length - 1));
-          }
-        }}
-        onBack={() => setTourStepIndex((index) => Math.max(0, index - 1))}
-        onClose={() => {
-          setTourActive(false);
-          setAllowedSelector(null);
-          try {
-            localStorage.setItem(TOUR_KEY, "1");
-          } catch {
-            return;
-          }
-        }}
-        setAllowedSelector={setAllowedSelector}
+        active={tutorial.active}
+        label={tutorial.label}
+        stepIndex={tutorial.stepIndex}
+        steps={tutorial.steps}
+        onNext={tutorial.next}
+        onBack={tutorial.back}
+        onClose={tutorial.finish}
       />
     </>
   );

@@ -1,5 +1,15 @@
 # Reggie Online browser checks
 
+## Completed Local v1.1.10 desktop testing phase
+
+Ori approved Local v1.1.10 as frozen and later limited this release to Desktop Chrome. The approved synthetic test plan is [TEST_PLAN_V1.1.10.md](TEST_PLAN_V1.1.10.md). `acceptance.config.mjs` now selects only Desktop Chrome and excludes the existing responsive-only cases. Passing desktop results are reused; only corrected test implementations were rerun after the scope change. Earlier mobile results and videos are preserved as out of scope.
+
+Final desktop results: **82 passed, 6 skipped, 3 environment-blocked native download cases**; the native report retains the three blocked cases as failures. No confirmed desktop application defects were found in tested workflows. Independent HTTP and Blob download controls failed similarly; Ori later verified CSV downloading in normal Chrome. Full reports, traces, videos and historical attempts stay local and are excluded from this PR. Real authentication, production permissions, live backend integration and Field4D SSO are not fully verified.
+
+Tests use the existing application source on loopback port 5199, inline synthetic Vite settings without Nir's environment files/proxies, per-test mock data, temporary Chrome contexts and a demo-project localhost Auth emulator. Original tests are archived under `evidence\local-v1.1.10\original-tests`; obsolete completion-key fixtures and login DOM assumptions are documented in the evidence package. Real-account, legacy-live-API and two-site SSO cases remain gated and are not claimed as passed. Application source, AGENTS.md and existing checkpoints remain frozen. This phase is complete; no additional runs or application corrections are authorized by these instructions.
+
+The instructions below describe the older, separately authorized integration workflows and are retained for coverage/history. They were not used against production in this synthetic testing phase.
+
 Run these tests from `27. Reggie_Online\playwright_reggie\reggie-main`. The React app runs separately from `27. Reggie_Online\Reggie-main`. The existing `playwright_reggie\check-hosted.cjs` checks the hosted site.
 
 ## Watch Google sign-in and Analyze on Windows

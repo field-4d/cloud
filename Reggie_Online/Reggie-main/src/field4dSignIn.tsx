@@ -29,6 +29,7 @@ export function AnalyzeLink() {
   return (
     <a
       className="reg-analyze"
+      title="Analyze in F4D"
       href="https://field4d.com/"
       target="_blank"
       rel="noopener noreferrer"

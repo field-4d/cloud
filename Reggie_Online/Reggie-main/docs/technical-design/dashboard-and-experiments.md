@@ -28,16 +28,24 @@ The component tree passes mutation callbacks down from `App`. `HomePage` selects
 
 ### Open a gateway
 
-1. Enter an email and resolve its permitted owner/gateway pairs. An initial nonempty email also triggers permission resolution after mount.
-2. Choose a PI under Manage experiments. A single available option is selected automatically; multiple options preserve a still-valid selection.
-3. Open Dashboard. The application applies that option's connection, loads experiments, and chooses the first `LIVE` experiment or the first returned experiment.
-4. If no experiment exists, load the gateway inventory and open the `ALL` tab. Unassigned sensors can then be used to create a pending experiment.
+1. Sign in with Google/university authentication. Firebase restores a valid session, and ReggieAccess loads the account's current permission grants.
+2. Choose a permitted System, optionally narrowing Owner and Experiment. A unique System is selected automatically; the Experiment selection remains optional.
+3. Choose Open dashboard explicitly. A management grant opens the management dashboard unless the chosen experiment has ended; other permitted views use restricted per-experiment reads.
+4. Without a specific experiment, open ALL for the accessible scope. Managers can create pending experiments and assign unassigned sensors.
 
-The Analyze data entry point displays an unavailable notice. It does not issue an analysis request or open a separate analysis application.
+The dashboard's Analyze link opens `https://field4d.com/` in a separate tab and retains Reggie. The external analysis application is not implemented in this repository. The manual-email HomePage entry and its unavailable analysis notice are legacy rollback behavior, not the normal signed-in flow.
+
+### Explanatory tutorials
+
+Dashboard is one guide filtered to existing permissions; New EXP explains assignment and four-step setup without requiring configuration. Initial activation waits for available metadata, settled current-tab loading and reading attempts, and Pi LIVE's first lease response or failure. Only the latest metadata request may clear its loading flag. Restricted tabs already remount their inventory and readiness for each permitted scope.
+
+During either guide, displayed data and time remain fixed, with only Spotlight navigation and explanatory menus changing. Live reads, polling, WebSocket handling and Pi lease effects continue. Close, Skip, Escape and Finish immediately display the latest state. Settings replays New EXP in a pending experiment and Dashboard elsewhere. The browser stores two independent completion flags, not experiment values.
 
 ### Prepare and run an experiment
 
-Create a named pending experiment, select unassigned sensors, and assign them. Save distinct sensor locations, then provide or skip coordinates, alerts, and labels. Starting opens a summary of the eligible sensors and missing optional information before performing the metadata writes.
+Create a named pending experiment, select unassigned sensors, and assign them. Choosing All animates Assign Selected subtly until selection changes or assignment succeeds, with reduced-motion and tutorial-pause support. Save distinct locations, then provide or explicitly skip coordinates. Setup Alerts is disabled and labeled COMING SOON; its separate SKIP remains explicit and counts as green. Individual label saves remain in Assign until Complete Labels or an explicit SKIP.
+
+App owns the transient next-section request and uses nextIncompleteSetupStep to select the next existing incomplete checkmark in order, wrapping to an earlier missing requirement when necessary. The effect runs only after committed validation, for the same pending experiment/tab and current modal. A failed/incomplete save, a closed modal, navigation, or LIVE editing does not trigger setup progression. Partial-coordinate warnings remain visible, and their existing completion rule is unchanged. No navigation helper changes checkmarks, writes metadata or starts an experiment. All-complete returns to the dashboard; the user still chooses START EXP and confirms its summary before lifecycle writes.
 
 While an experiment is live, cards display transmission health and current readings. A single click refreshes metadata and opens details; a double click opens editing. Live assigned sensor names are fixed in the detail editor. Replacement selects an unassigned sensor and transfers the outgoing sensor's assignment and placement.
 
@@ -71,6 +79,8 @@ Edit drafts keep coordinates and thresholds as strings so incomplete input can b
 
 ## Connection resolution and local storage
 
+The connection-default precedence below describes the preserved manual-email rollback flow. Normal entry receives the authenticated account and permitted System/Experiment from ReggieAccess and its picker; these defaults do not replace Firebase authentication or permission checks.
+
 `getInitialConnection` evaluates each setting independently. The first nonempty value in the following order wins:
 
 | Setting | URL query | Vite environment | Local storage | Final fallback |
@@ -91,7 +101,8 @@ Selecting an option persists its owner, MAC, and label. The open action updates 
 | `field4d_pending_experiments_v1` | Pending records and selected experiment key, grouped by trimmed `owner::MAC` |
 | `field4d_setup_skips_v2` | `coords/alerts/labels` booleans, grouped by connection and experiment identity |
 | `field4d_sensor_swap_history_v1` | Replacement target, target name, reason, and timestamp, keyed by source LLA |
-| `field4d_onboarding_seen_v1` | Whether the onboarding tour has been completed |
+| `field4d_dashboard_tutorial_seen_v1` | Dashboard guide finished, skipped, or dismissed with Escape in this browser |
+| `field4d_experiment_tutorial_seen_v1` | Independent New EXP completion/dismissal flag in this browser |
 
 Malformed pending or skip-cache JSON reads as an empty cache. Writes remove empty scopes; skip entries are retained only if at least one optional step was skipped. Pending reads accept only records whose status is `PENDING`. Swap-history reads also fall back to an empty object on parse/storage errors.
 
@@ -102,6 +113,8 @@ The following examples show the request and response shapes consumed by the adap
 All POST requests use `Content-Type: application/json`. `jsonOrThrow` reads the response text, attempts JSON parsing, and throws for non-2xx responses. It prefers a `message`, then a `detail` string or validation-error array, then an HTTP status/text message. Successful JSON is cast to the expected type; there is no general runtime response-schema validator.
 
 ### Resolve permissions
+
+This adapter example belongs to the legacy manual-email flow. The normal Google/Firebase entry loads authenticated grants through reggiePermissions and applies them in ReggieAccess and the picker.
 
 `GET /GCP-FS/permissions/resolve?email=researcher%40example.com`
 
@@ -370,7 +383,7 @@ The sensor detail save writes location, labels, shared label options, and coordi
 
 ### Start
 
-1. Require a selected experiment, reviewed names, and at least one non-replaced startable sensor.
+1. Require a selected experiment, at least one non-replaced startable sensor, and all four displayed setup checkmarks green. Names require reviewed sensor locations. Coordinates, Alerts, and Labels may be completed or explicitly skipped; SKIP counts as green. Both START EXP entry buttons and the summary confirmation use this readiness rule, and the start action checks it again.
 2. Count sensors without complete coordinate triples. If all startable sensors lack coordinates and the coordinate step was not skipped, stop and list them. Partial coverage is allowed.
 3. Open the summary, displaying sensor count and optional missing coordinates/alerts/labels. Confirmation invokes the guarded start action again.
 4. Set the selected experiment's displayed status optimistically to `LIVE`, mark the operation busy, and remove its pending cache entry.
@@ -577,6 +590,7 @@ Whole-inventory loads use sequence checks. The snapshot scheduler aborts pending
 | `npm run check:metadata` — [check-metadata-contract.mjs](../../scripts/check-metadata-contract.mjs) | Lifecycle/reset shapes, reset verification, alias normalization, unsupported-key removal, coordinates/nulls, identity checks, per-sensor request bodies, aggregation, canonical read precedence, replacement history, and metadata/packet merge |
 | `npm run check:csv` — [check-csv-validation.mjs](../../scripts/check-csv-validation.mjs) | Editor locks, row count, one/multiple unresolved LLAs, correction progression, Ping scope/time matching, location-before-coordinate error ordering, coordinate collisions, English fields, canonical upload bodies, partial confirmations, and 12-worker concurrency |
 | `npm run check:sensor-counts` — [check-sensor-counts.mjs](../../scripts/check-sensor-counts.mjs) | Visible/total counts, exact six/fifteen-minute boundaries, assignment-independent transmission status, missing timestamps, replaced status, and unassigned deletion eligibility |
+| `npm run check:experiment-setup` — [check-experiment-setup.mjs](../../scripts/check-experiment-setup.mjs) | All sixteen setup-checkmark combinations, three start buttons, Skip behavior, empty inventory, LIVE/ALL compatibility, and disabled ALERTS with a visible COMING SOON label |
 | `npm run check:input-language` — [check-input-language.mjs](../../scripts/check-input-language.mjs) | Hebrew detection/removal helpers, accepted/rejected coordinate drafts, complete numeric values, and selection insertion |
 | `npm run build` | TypeScript project compatibility and production bundle generation, including the lazy map module |
 | `npm run smoke` — [smoke.mjs](../../scripts/smoke.mjs) | Built HTML asset references and nonempty files |

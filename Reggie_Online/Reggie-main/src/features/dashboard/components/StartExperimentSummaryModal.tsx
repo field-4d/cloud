@@ -10,6 +10,7 @@ import {
 } from "../utils";
 
 type StartExperimentSummaryModalProps = {
+  canStart: boolean;
   sensors: AppSensor[];
   alertAssignments: Record<string, SensorAlertAssignment>;
   expanded: boolean;
@@ -20,6 +21,7 @@ type StartExperimentSummaryModalProps = {
 };
 
 export default function StartExperimentSummaryModal({
+  canStart,
   sensors,
   alertAssignments,
   expanded,
@@ -107,7 +109,7 @@ export default function StartExperimentSummaryModal({
           type="button"
           className="start-summary-submit"
           onClick={onConfirm}
-          disabled={starting}
+          disabled={starting || !canStart}
         >
           {starting ? "Starting..." : "Start EXP"}
         </button>

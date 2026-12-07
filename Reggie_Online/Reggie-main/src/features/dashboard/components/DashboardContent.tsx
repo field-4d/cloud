@@ -12,6 +12,7 @@ import type {
 } from "../types";
 
 type DashboardContentProps = {
+  displayNow?: number;
   currentExperimentSensors: AppSensor[];
   baseTabSensors: AppSensor[];
   assignableSensors: AppSensor[];
@@ -20,6 +21,7 @@ type DashboardContentProps = {
   selectedExperiment: Experiment | null;
   assignSelection: Record<string, boolean>;
   assigningSensors: boolean;
+  assignSelectionPrompt?: boolean;
   checklistState: ChecklistState;
   allChecklistStepsComplete: boolean;
   pingedSensorId: string | null;
@@ -48,6 +50,7 @@ type DashboardContentProps = {
 };
 
 export default function DashboardContent({
+  displayNow,
   currentExperimentSensors,
   baseTabSensors,
   assignableSensors,
@@ -56,6 +59,7 @@ export default function DashboardContent({
   selectedExperiment,
   assignSelection,
   assigningSensors,
+  assignSelectionPrompt = false,
   checklistState,
   allChecklistStepsComplete,
   pingedSensorId,
@@ -123,7 +127,7 @@ export default function DashboardContent({
       tourAttr?: string;
     } = {}
   ) {
-    const meta = sensorStatusMeta(sensor);
+    const meta = sensorStatusMeta(sensor, displayNow);
     const deletable = canDeleteSensor(sensor);
     const deleteSelecting = deleteModeActive && deletable;
     return (
@@ -217,7 +221,7 @@ export default function DashboardContent({
                   <div className="dashboard-section-heading-group">
                     <h2 className="dashboard-section-title experiment-heading">{experimentName}</h2>
                     <span className="dashboard-section-count">
-                      {formatSensorCountSummary(groupSensors, totalSensors.length)}
+                      {formatSensorCountSummary(groupSensors, totalSensors.length, displayNow)}
                     </span>
                   </div>
                 </div>
@@ -228,12 +232,12 @@ export default function DashboardContent({
             ))}
 
           {baseAssignableCount > 0 && (
-            <section className="dashboard-section">
+            <section className="dashboard-section" data-tour="assign-sensors">
               <div className="dashboard-section-head">
                 <div className="dashboard-section-heading-group">
                   <h2 className="dashboard-section-title">INDEFINITE SENSORS</h2>
                   <span className="dashboard-section-count">
-                    {formatSensorCountSummary(assignableSensors, baseAssignableCount)}
+                    {formatSensorCountSummary(assignableSensors, baseAssignableCount, displayNow)}
                   </span>
                 </div>
                 {canAssignSensorsToSelectedExperiment && (
@@ -253,7 +257,9 @@ export default function DashboardContent({
                     >
                       None
                     </button>
-                      <button type="button" className="small-action-btn assign-button" onClick={onAssignSelected}>
+                      <button type="button"
+                        className={`small-action-btn assign-button${assignSelectionPrompt && selectedAssignableCount > 0 && !assigningSensors ? " assignment-heartbeat" : ""}`}
+                        onClick={onAssignSelected}>
                         {assigningSensors
                         ? "Assigning..."
                         : `Assign Selected to ${selectedExperiment?.name ?? "experiment"}`}

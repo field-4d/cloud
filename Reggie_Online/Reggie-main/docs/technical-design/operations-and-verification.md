@@ -33,7 +33,7 @@ cp .env.example .env.local
 
 PowerShell users can replace the copy command with `Copy-Item .env.example .env.local`. Replace the example sensor API and identity values. For notification development, add `ALERT_DELIVERY_MODE=dry_run`; that mode is opt-in, not the service default. Leave `OPENAI_API_KEY` empty when testing deterministic parsing alone.
 
-Start both processes with `npm run dev`, which delegates to `npm run dev:full`. Open the URL actually printed by Vite. The usual development origin is `http://localhost:5173`; the Node alert listener defaults to `http://127.0.0.1:8787`. An occupied Vite port can change the browser URL, so direct cross-origin calls may require a matching `ALERT_AI_ALLOWED_ORIGIN`.
+Start both processes with `npm run dev`, which delegates to `npm run dev:full`. The development origin is `http://localhost:5173` with strict port selection; reuse the existing server rather than opening another frontend. The Node alert listener defaults to `http://127.0.0.1:8787`. Direct cross-origin calls require a matching `ALERT_AI_ALLOWED_ORIGIN`.
 
 A valid sensor API base is required for permission lookup, inventory, experiment loading and sensor mutations. The local service has no seed sensor endpoint. An empty dashboard after local startup must be diagnosed against the external API rather than treated as missing local alert fixtures.
 
@@ -156,7 +156,7 @@ Those locks protect reminder work, not the shared state file. Two processes can 
 
 `POST /api/alerts/reset-local-state` clears configurations, runtime alerts, histories, processed IDs and scheduled timers. The server blocks it only when `NODE_ENV` is exactly `production`. It is not a selective reset and has no authentication; use an isolated test state file rather than a working operator's state for automated checks.
 
-Browser caches form a separate persistence boundary. Pending experiments, setup skips, connection selection, onboarding and replacement history remain in browser local storage. Clearing Node state does not clear those values. Ending an experiment modifies the external sensor backend and cannot be undone by restoring the alert JSON file or React state.
+Browser caches form a separate persistence boundary. Pending experiments, setup skips, legacy connection defaults and replacement history remain in browser local storage. Tutorial persistence consists only of `field4d_dashboard_tutorial_seen_v1` and `field4d_experiment_tutorial_seen_v1`; the display snapshot stays in memory. Clearing Node state does not clear browser values. Ending an experiment modifies the external sensor backend and cannot be undone by restoring the alert JSON file or React state.
 
 ## Delivery modes and timing
 
@@ -250,10 +250,10 @@ Use an isolated gateway or test dataset for operations that write metadata, espe
 
 | Flow | Procedure and observable acceptance condition |
 | --- | --- |
-| Connection and permissions | Enter an email, resolve PI choices, select a gateway and open its dashboard; displayed inventory and requests must use the same owner/MAC pair |
+| Connection and permissions | Sign in with Google/university authentication, choose a permitted System and optional Experiment, then Open dashboard; displayed inventory and requests must use the selected owner/MAC pair |
 | Pending experiment recovery | Create a pending experiment, reload and reselect the gateway; its pending name/location and setup choices should return from the scoped browser cache |
 | Sensor assignment | Assign unassigned units to a pending experiment; reread metadata and confirm experiment identity without stale location, label or coordinate values from a previous run |
-| Start requirements | Try start before reviewed locations, with no sensors, and with every coordinate missing; each blocked case should explain its requirement, while an explicit coordinate skip permits the intended start |
+| Start requirements | Both START EXP entry buttons remain visible and disabled until all four setup checkmarks are green. Explicit SKIP counts as green for Coordinates, Alerts and Labels; assigned sensors with reviewed locations are required. Summary confirmation and the final action use the same readiness rule |
 | Partial metadata failure | In a test backend, reject one sensor update; confirm a failure is shown and inspect both successful and failed sensor records rather than assuming the batch rolled back |
 | CSV correction | Export a template, introduce duplicate names/coordinates and wrong LLAs, then repair flagged cells; valid LLAs stay locked and both manual mismatch repair and physical Ping must preserve the remaining expected set |
 | Sensor polling | Use intercepted requests and a controlled clock. Check NORMAL at 185 seconds for both endpoints, LIVE at 30 seconds for both, and visible LIVE Last Seen at 10 seconds for snapshots and 30 seconds for metadata. Hold a response through foreground return and count requests. Verify successful Stop and expiry replace both timers, while cancellation and failed Stop preserve LIVE cadence. The 15-second local tick and a WebSocket Ping alone leave Last Seen unchanged. |

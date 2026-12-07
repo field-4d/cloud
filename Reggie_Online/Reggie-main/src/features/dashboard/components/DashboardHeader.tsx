@@ -1,7 +1,9 @@
 import { PiLiveToolbar } from "../../../PiLive";
 import ExperimentTabs from "./ExperimentTabs";
 import { AnalyzeLink } from "../../../field4dSignIn";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
+  BookOpen,
   LogOut,
   Download,
   Funnel,
@@ -19,6 +21,7 @@ import type {
 } from "../types";
 
 type DashboardHeaderProps = {
+  tutorialActive?: boolean;
   onSignOut?: () => void;
   selectedExperiment: Experiment | null;
   piName: string;
@@ -34,6 +37,7 @@ type DashboardHeaderProps = {
   labelFilters: Record<string, boolean>;
   canTransferFiles: boolean;
   canManageSelectedExperiment: boolean;
+  allChecklistStepsComplete: boolean;
   onGoHome: () => void;
   onToggleSortDropdown: () => void;
   onCloseSortDropdown: () => void;
@@ -50,6 +54,7 @@ type DashboardHeaderProps = {
   onSelectTab: (tab: DashboardTab) => void;
   onOpenNewExperiment: () => void;
   onToggleSettingsDropdown: () => void;
+  onViewTutorial: () => void;
   onStartExperiment: () => void;
   onEndExperiment: () => void;
   onOpenLabels: () => void;
@@ -58,6 +63,7 @@ type DashboardHeaderProps = {
 };
 
 export default function DashboardHeader({
+  tutorialActive = false,
   onSignOut,
   selectedExperiment,
   piName,
@@ -73,6 +79,7 @@ export default function DashboardHeader({
   labelFilters,
   canTransferFiles,
   canManageSelectedExperiment,
+  allChecklistStepsComplete,
   onGoHome,
   onToggleSortDropdown,
   onCloseSortDropdown,
@@ -89,17 +96,39 @@ export default function DashboardHeader({
   onSelectTab,
   onOpenNewExperiment,
   onToggleSettingsDropdown,
+  onViewTutorial,
   onStartExperiment,
   onEndExperiment,
   onOpenLabels,
   onOpenMap,
   onEnterDeleteMode,
 }: DashboardHeaderProps) {
+  const filterDropdownRef = useRef<HTMLDivElement>(null);
+  const [filterMaxHeight, setFilterMaxHeight] = useState<number>();
+
+  useLayoutEffect(() => {
+    if (!filterDropdownOpen) return;
+
+    function updateFilterHeight() {
+      const dropdown = filterDropdownRef.current;
+      if (!dropdown) return;
+      const availableHeight = window.innerHeight - dropdown.getBoundingClientRect().top - 12;
+      setFilterMaxHeight(Math.max(0, availableHeight));
+    }
+
+    updateFilterHeight();
+    window.addEventListener("resize", updateFilterHeight);
+    window.addEventListener("scroll", updateFilterHeight, true);
+    return () => {
+      window.removeEventListener("resize", updateFilterHeight);
+      window.removeEventListener("scroll", updateFilterHeight, true);
+    };
+  }, [filterDropdownOpen]);
 
   return (
     <header className="appHeader">
       <div className="header-left">
-        <button type="button" className="icon-btn" aria-label="Home" onClick={onGoHome}>
+        <button type="button" className="icon-btn" data-tour="main-home" aria-label="Home" title="Home" onClick={onGoHome}>
           <Home size={20} />
         </button>
 
@@ -109,12 +138,13 @@ export default function DashboardHeader({
             type="button"
             className={`icon-btn ${sortDropdownOpen ? "sort-open" : ""}`}
             aria-label="Sort"
+            title="Sort"
             onClick={onToggleSortDropdown}
           >
             <SlidersHorizontal size={20} />
           </button>
 
-          <div className={`sort-dropdown ${sortDropdownOpen ? "open" : ""}`}>
+          <div data-tour="main-sort-menu" className={`sort-dropdown ${sortDropdownOpen ? "open" : ""}`}>
             <div className="sort-dropdown-title">Sort by</div>
             <button
               type="button"
@@ -174,12 +204,18 @@ export default function DashboardHeader({
             type="button"
             className={`icon-btn ${filterDropdownOpen ? "filter-open" : ""}`}
             aria-label="Filter"
+            title="Filter"
             onClick={onToggleFilterDropdown}
           >
             <Funnel size={20} />
           </button>
 
-          <div className={`filter-dropdown ${filterDropdownOpen ? "open" : ""}`}>
+          <div
+            ref={filterDropdownRef}
+            data-tour="main-filter-menu"
+            className={`filter-dropdown ${filterDropdownOpen ? "open" : ""}`}
+            style={{ maxHeight: filterMaxHeight }}
+          >
             <div className="filter-tabs">
               <button
                 type="button"
@@ -198,17 +234,20 @@ export default function DashboardHeader({
             </div>
 
             <div className={`filter-panel ${filterTab === "activity" ? "active" : ""}`}>
-              {(["active", "delayed", "inactive", "indefinite", "replaced"] as SensorStatusKind[]).map((kind) => (
-                <label key={kind} className="filter-item">
-                  <input
-                    type="checkbox"
-                    className="filter-checkbox"
-                    checked={activityFilters[kind]}
-                    onChange={() => onToggleActivityFilter(kind)}
-                  />
-                  <span className="filter-label">{kind}</span>
-                </label>
-              ))}
+              <div className="filter-options">
+                {(["active", "delayed", "inactive", "indefinite", "replaced"] as SensorStatusKind[]).map((kind) => (
+                  <label key={kind} className="filter-item">
+                    <input
+                      type="checkbox"
+                      className="filter-checkbox"
+                      checked={activityFilters[kind]}
+                      onChange={() => onToggleActivityFilter(kind)}
+                    />
+                    <span className={`filter-status-dot ${kind}`} aria-hidden="true" />
+                    <span className="filter-label">{kind}</span>
+                  </label>
+                ))}
+              </div>
               <div className="filter-actions">
                 <button type="button" className="filter-action-btn" onClick={() => onSetAllActivityFilters(true)}>
                   Select All
@@ -220,17 +259,19 @@ export default function DashboardHeader({
             </div>
 
             <div className={`filter-panel ${filterTab === "label" ? "active" : ""}`}>
-              {Object.keys(labelFilters).map((key) => (
-                <label key={key} className="filter-item">
-                  <input
-                    type="checkbox"
-                    className="filter-checkbox"
-                    checked={labelFilters[key]}
-                    onChange={() => onToggleLabelFilter(key)}
-                  />
-                  <span className="filter-label">{key === "__unlabeled__" ? "N/A" : key}</span>
-                </label>
-              ))}
+              <div className="filter-options">
+                {Object.keys(labelFilters).map((key) => (
+                  <label key={key} className="filter-item">
+                    <input
+                      type="checkbox"
+                      className="filter-checkbox"
+                      checked={labelFilters[key]}
+                      onChange={() => onToggleLabelFilter(key)}
+                    />
+                    <span className="filter-label">{key === "__unlabeled__" ? "N/A" : key}</span>
+                  </label>
+                ))}
+              </div>
               <div className="filter-actions">
                 <button type="button" className="filter-action-btn" onClick={() => onSetAllLabelFilters(true)}>
                   Select All
@@ -247,6 +288,8 @@ export default function DashboardHeader({
           type="button"
           className="icon-btn"
           aria-label="Upload data"
+          data-tour="main-upload"
+          title={canTransferFiles ? "Upload data" : "Open an experiment tab to upload data"}
           disabled={!canTransferFiles}
           onClick={onUpload}
         >
@@ -257,6 +300,8 @@ export default function DashboardHeader({
           type="button"
           className="icon-btn"
           aria-label="Download data"
+          data-tour="main-download"
+          title={canTransferFiles ? "Download data" : "Open an experiment tab to download data"}
           disabled={!canTransferFiles}
           onClick={onDownload}
         >
@@ -265,14 +310,14 @@ export default function DashboardHeader({
       </div>
 
       <div className="header-center">
-        <div className="header-meta">
+        <div className="header-meta" data-tour="main-overview">
           <span className="header-meta-strong">
             System: {piName}
           </span>
           <ExperimentTabs dashboardTabs={dashboardTabs} selectedTabKey={selectedTabKey} onSelectTab={onSelectTab} />
           {sensorCountSummary && (
             <>
-              <strong className="header-sensor-count">{sensorCountSummary}</strong>
+              <strong className="header-sensor-count" data-tour="sensor-count">{sensorCountSummary}</strong>
             </>
           )}
         </div>
@@ -280,7 +325,7 @@ export default function DashboardHeader({
 
       <div className="header-right">
         {onSignOut && <AnalyzeLink />}
-        <button type="button" className="ping-btn ping-btn-green" onClick={onOpenNewExperiment}>
+        <button type="button" className="ping-btn ping-btn-green" data-tour="main-new-experiment" onClick={onOpenNewExperiment}>
           New EXP
         </button>
 
@@ -290,6 +335,7 @@ export default function DashboardHeader({
             type="button"
             className="icon-btn"
             aria-label="Settings"
+            title="Settings"
             aria-expanded={settingsDropdownOpen}
             aria-controls="reg-dashboard-settings-menu"
             onClick={onToggleSettingsDropdown}
@@ -297,26 +343,21 @@ export default function DashboardHeader({
             <Settings size={20} />
           </button>
 
-          <div id="reg-dashboard-settings-menu" className={`settings-dropdown ${settingsDropdownOpen ? "open" : ""}`}>
-            {canManageSelectedExperiment &&
-              (selectedExperiment?.status === "LIVE" ? (
-                <button type="button" className="settings-option" onClick={onEndExperiment}>
-                  END EXP
-                </button>
-              ) : (
-                <button type="button" className="settings-option" onClick={onStartExperiment}>
-                  START EXP
-                </button>
-              ))}
+          <div id="reg-dashboard-settings-menu" data-tour="main-settings-menu" className={`settings-dropdown ${settingsDropdownOpen ? "open" : ""}`}>
+            {canManageSelectedExperiment && selectedExperiment?.status !== "LIVE" && (
+              <button type="button" className="settings-option" onClick={onStartExperiment} disabled={!allChecklistStepsComplete}>
+                START EXP
+              </button>
+            )}
             <button
               type="button"
               className="settings-option settings-alerts-unavailable"
-              aria-disabled="true"
+              disabled
               aria-label="ALERTS"
-              aria-describedby="settings-alerts-tooltip"
+              aria-describedby="settings-alerts-coming-soon"
             >
               ALERTS
-              <span id="settings-alerts-tooltip" role="tooltip">Coming soon</span>
+              <span id="settings-alerts-coming-soon" className="settings-coming-soon">COMING SOON</span>
             </button>
             <button
               type="button"
@@ -337,11 +378,19 @@ export default function DashboardHeader({
             <button type="button" className="settings-option danger" onClick={onEnterDeleteMode}>
               DELETE SENSORS
             </button>
+            {canManageSelectedExperiment && selectedExperiment?.status === "LIVE" && (
+              <button type="button" className="settings-option danger" onClick={onEndExperiment}>
+                END EXP
+              </button>
+            )}
             {canManageSelectedExperiment && selectedExperiment?.status === "PENDING" && (
               <button type="button" className="settings-option danger" onClick={onEndExperiment}>
                 DELETE PENDING EXP
               </button>
             )}
+            <button type="button" className="settings-option settings-tutorial" onClick={onViewTutorial}>
+              <BookOpen size={16} aria-hidden="true" /> View tutorial
+            </button>
             {onSignOut && (
               <button type="button" className="settings-option reg-sign-out" onClick={onSignOut}>
                 <LogOut size={15} aria-hidden="true" /> Sign out
@@ -350,7 +399,7 @@ export default function DashboardHeader({
           </div>
         </div>
       </div>
-      <PiLiveToolbar />
+      <PiLiveToolbar frozen={tutorialActive} />
     </header>
   );
 }

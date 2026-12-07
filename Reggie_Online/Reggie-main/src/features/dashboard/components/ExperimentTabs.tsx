@@ -1,4 +1,5 @@
 import type { DashboardTab, Experiment } from "../types";
+import { DASHBOARD_ALL_TAB, DASHBOARD_INDEFINITE_TAB } from "../constants";
 
 export default function ExperimentTabs({ dashboardTabs, selectedTabKey, onSelectTab }: {
   dashboardTabs: DashboardTab[];
@@ -16,7 +17,7 @@ export default function ExperimentTabs({ dashboardTabs, selectedTabKey, onSelect
   }
 
   return (
-    <div className="header-exp-tabs" aria-label="Experiments">
+    <div className="header-exp-tabs" aria-label="Experiments" data-tour="experiment-tabs">
       {dashboardTabs.map((tab) => {
         const isActive = tab.key === selectedTabKey;
         const badge = getExperimentBadge(tab.experiment?.status);
@@ -26,6 +27,8 @@ export default function ExperimentTabs({ dashboardTabs, selectedTabKey, onSelect
             key={tab.key}
             type="button"
             aria-pressed={isActive}
+            data-tour={tab.key === DASHBOARD_ALL_TAB ? "tab-all"
+              : tab.key === DASHBOARD_INDEFINITE_TAB ? "tab-indefinite" : undefined}
             className={`header-exp-tab ${isActive ? "active" : ""}`}
             onClick={() => {
               if (!isActive) {
