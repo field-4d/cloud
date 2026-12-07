@@ -1,4 +1,3 @@
-export const TOUR_KEY = "field4d_onboarding_seen_v1";
 export const API_BASE = import.meta.env.VITE_FIELD4D_API_BASE?.trim() ?? "";
 export const DEFAULT_OWNER = import.meta.env.VITE_FIELD4D_OWNER?.trim() ?? "";
 export const DEFAULT_MAC_ADDRESS = import.meta.env.VITE_FIELD4D_MAC_ADDRESS?.trim() ?? "";

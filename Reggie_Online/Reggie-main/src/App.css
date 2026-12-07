@@ -10,6 +10,9 @@
   --status-green-text: #064e3b;
   --status-red-bg: #fee2e2;
   --status-red-text: #b91c1c;
+  --status-delayed-dot: #d9a900;
+  --status-indefinite-text: #7282a0;
+  --status-replaced-text: #ea580c;
   --btn-gray: #4a555e;
   --shadow: 0 10px 28px rgba(51, 63, 72, 0.12);
 }
@@ -502,7 +505,7 @@ select {
   font-size: 1.25rem;
   font-weight: 900;
   letter-spacing: 0.08em;
-  color: #7282a0;
+  color: var(--status-indefinite-text);
   text-transform: uppercase;
 }
 
@@ -558,6 +561,20 @@ select {
 .assign-button {
   min-height: 40px;
   padding: 0 18px;
+}
+
+.assign-button.assignment-heartbeat {
+  animation: assignment-heartbeat 2.4s ease-in-out infinite;
+}
+
+@keyframes assignment-heartbeat {
+  0%, 40%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(130, 195, 171, 0); }
+  12%, 28% { transform: scale(1.02); box-shadow: 0 0 0 4px rgba(130, 195, 171, 0.2); }
+  20% { transform: scale(1); box-shadow: 0 0 0 1px rgba(130, 195, 171, 0.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assign-button.assignment-heartbeat { animation: none; }
 }
 
 .grid-container {
@@ -717,7 +734,7 @@ select {
 
 .status-pill.replaced {
   background-color: #fff8ef;
-  color: #ea580c;
+  color: var(--status-replaced-text);
   border: 1px solid #ffd7ae;
 }
 
@@ -933,6 +950,11 @@ select {
   display: block;
 }
 
+.filter-dropdown.open {
+  display: flex;
+  flex-direction: column;
+}
+
 .sort-dropdown {
   min-width: 260px;
 }
@@ -988,6 +1010,10 @@ select {
   background: #f5f7f7;
 }
 
+.settings-tutorial {
+  justify-content: flex-start;
+}
+
 .settings-option:disabled:hover {
   background: #f5f7f7;
 }
@@ -998,20 +1024,10 @@ select {
   color: #505a60;
   cursor: not-allowed;
 }
-.settings-alerts-unavailable [role="tooltip"] {
-  display: none;
-  position: absolute;
-  right: 8px;
-  padding: 3px 7px;
-  border-radius: 4px;
-  background: #333f48;
-  color: white;
-  font-size: .75rem;
-  pointer-events: none;
-}
-.settings-alerts-unavailable:hover [role="tooltip"],
-.settings-alerts-unavailable:focus [role="tooltip"] {
-  display: block;
+.settings-coming-soon {
+  font-size: 0.65rem;
+  font-weight: 700;
+  white-space: nowrap;
 }
 .settings-option.danger {
   color: #b91c1c;
@@ -1032,8 +1048,12 @@ select {
   gap: 7px;
 }
 
-.arrow {
-  font-size: 0.72rem;
+.sort-option .arrow {
+  min-width: 20px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
   color: #82c3ab;
 }
 
@@ -1045,6 +1065,7 @@ select {
 
 .filter-tabs {
   display: flex;
+  flex-shrink: 0;
   border-bottom: 1.5px solid #d1e2da;
 }
 
@@ -1068,11 +1089,22 @@ select {
 
 .filter-panel {
   display: none;
+  min-height: 0;
   padding: 6px 0;
 }
 
 .filter-panel.active {
-  display: block;
+  display: flex;
+  flex-direction: column;
+}
+
+.filter-options {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #82c3ab #f0f7f4;
 }
 
 .filter-item {
@@ -1091,19 +1123,51 @@ select {
 .filter-checkbox {
   width: 18px;
   height: 18px;
+  flex-shrink: 0;
   cursor: pointer;
   accent-color: #82c3ab;
 }
 
 .filter-label {
+  min-width: 0;
   font-size: 0.85rem;
   font-weight: 600;
   color: #333f48;
   text-transform: capitalize;
+  overflow-wrap: anywhere;
+}
+
+.filter-status-dot {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 10px;
+  border-radius: 50%;
+  background-color: currentColor;
+}
+
+.filter-status-dot.active {
+  color: var(--status-green-text);
+}
+
+.filter-status-dot.delayed {
+  color: var(--status-delayed-dot);
+}
+
+.filter-status-dot.inactive {
+  color: var(--status-red-text);
+}
+
+.filter-status-dot.indefinite {
+  color: var(--status-indefinite-text);
+}
+
+.filter-status-dot.replaced {
+  color: var(--status-replaced-text);
 }
 
 .filter-actions {
   display: flex;
+  flex-shrink: 0;
   justify-content: space-between;
   padding: 6px 14px;
   border-top: 1px solid #eef2f0;
@@ -1213,6 +1277,32 @@ select {
   background: #82c3ab;
   border-color: #82c3ab;
   color: #ffffff;
+}
+
+.checklist-item:disabled {
+  background: #f5f7f7;
+  border-color: #d1e2da;
+  color: #505a60;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.checklist-item:disabled .settings-coming-soon {
+  margin-left: auto;
+}
+
+.setup-coming-soon-modal .settingsPrimaryButton:disabled {
+  background: #eef1f0;
+  border-color: #d1e2da;
+  color: var(--text-muted);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.setup-completion-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
 }
 
 .start-exp-btn {
@@ -2704,28 +2794,49 @@ select {
   gap: 8px;
 }
 
+.tutorial-display-frozen,
+.tutorial-display-frozen * {
+  animation-play-state: paused !important;
+}
+
 .tourRoot {
   position: fixed;
   inset: 0;
   z-index: 3000;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-main);
+}
+
+.tourRoot::backdrop {
+  background: transparent;
 }
 
 .tourMask {
   position: absolute;
   inset: 0;
-  background: rgba(51, 63, 72, 0.25);
+  background: rgba(28, 46, 55, 0.5);
 }
 
 .tourHighlight {
   position: fixed;
   border: 3px solid #82c3ab;
-  border-radius: 12px;
-  box-shadow: 0 0 0 9999px rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  box-shadow: 0 0 0 9999px rgba(28, 46, 55, 0.5);
+  pointer-events: none;
 }
 
 .tourCard {
   position: fixed;
-  width: min(340px, calc(100vw - 32px));
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   background: #f7f8f3;
   border: 1px solid #d1e2da;
   border-radius: 16px;
@@ -2735,12 +2846,14 @@ select {
 }
 
 .tourCard h3 {
-  margin: 8px 0;
+  margin: 12px 0 8px;
+  font-size: 1.15rem;
 }
 
 .tourCard p {
   margin: 0;
-  line-height: 1.5;
+  font-size: 0.9rem;
+  line-height: 1.55;
   color: #4a555e;
 }
 
@@ -2749,20 +2862,31 @@ select {
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.8px;
-  color: #82c3ab;
+  color: #176653;
 }
 
-.tourHint {
-  margin-top: 10px;
-  font-size: 0.82rem;
+.tourHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tourProgress {
   color: #4a555e;
+  font-size: 0.75rem;
+  white-space: nowrap;
 }
 
 .tourActions {
+  position: sticky;
+  bottom: 0;
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
   margin-top: 16px;
+  padding-top: 12px;
+  background: #f7f8f3;
 }
 
 .secondaryDialog {
@@ -4233,5 +4357,5 @@ select {
 
 .status-pill.delayed::before {
   content: "\2022";
-  color: #d9a900;
+  color: var(--status-delayed-dot);
 }

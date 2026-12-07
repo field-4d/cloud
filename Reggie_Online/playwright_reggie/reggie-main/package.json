@@ -4,10 +4,14 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:acceptance": "playwright test --config acceptance.config.mjs",
+    "test:ci": "node acceptance/run-ci.mjs",
+    "emulator:auth": "node acceptance/serve-auth.mjs",
     "review:login": "playwright test --config review.config.mjs",
     "report": "playwright show-report --host 127.0.0.1"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1"
+    "@playwright/test": "1.65.1",
+    "firebase-tools": "15.38.0"
   }
 }

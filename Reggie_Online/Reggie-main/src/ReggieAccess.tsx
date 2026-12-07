@@ -1,9 +1,9 @@
-import { PiLiveProvider, PiLiveToolbar } from "./PiLive";
+import { PiLiveProvider, PiLiveToolbar, usePiLiveReady } from "./PiLive";
 import { deviceLeaseApi, restoredView, viewKey, type View } from "./piLease";
-import { useSensorSnapshots } from "./features/dashboard/useSensorSnapshots";
+import { sensorSnapshotScope, useSensorSnapshots } from "./features/dashboard/useSensorSnapshots";
 import { useSensorPolling } from "./features/dashboard/useSensorPolling";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { LogOut, Settings } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { BookOpen, LogOut, Settings } from "lucide-react";
 import { getApp, getApps, initializeApp } from "firebase/app";
 import {
   browserLocalPersistence,
@@ -38,6 +38,9 @@ import {
   type Grant,
 } from "./reggiePermissions";
 import "./ReggieAccess.css";
+import OnboardingTour, { type TourPanel } from "./OnboardingTour";
+import useReggieTutorial from "./useReggieTutorial";
+import useTutorialDisplay from "./useTutorialDisplay";
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -330,10 +333,12 @@ function ExperimentReadings({ selection, experiment, scope, back, onSignOut, tab
   tabs: ReactNode;
 }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const showTutorialPanel = useCallback((panel?: TourPanel) => setSettingsOpen(panel === "settings"), []);
   const [selectedId, setSelectedId] = useState("");
   const [inventory, setSensors] = useState<AppSensor[] | null>(null);
+  const [snapshotReadyScope, setSnapshotReadyScope] = useState("");
   const readings = useSensorSnapshots(inventory ?? [], selection.system.owner, selection.system.mac_address,
-    scope.map(exp => exp.name), false);
+    scope.map(exp => exp.name), false, setSnapshotReadyScope);
   const sensors = inventory ? readings : null;
   const [error, setError] = useState("");
   useSensorPolling(JSON.stringify(scope.map(experimentIdentity)), false, async signal => {
@@ -351,44 +356,55 @@ function ExperimentReadings({ selection, experiment, scope, back, onSignOut, tab
       if (!signal.aborted) setError(message(e));
     }
   });
+  const tutorialScope = JSON.stringify([selection.system.key, experiment?.id ?? DASHBOARD_ALL_TAB]);
+  const piLiveReady = usePiLiveReady();
+  const tutorial = useReggieTutorial({ enabled: true,
+    ready: piLiveReady && inventory !== null && !error && (scope.length === 0 || snapshotReadyScope === sensorSnapshotScope(
+      selection.system.owner, selection.system.mac_address, scope.map(exp => exp.name))),
+    scope: tutorialScope, management: false, onPanel: showTutorialPanel,
+  });
+  const display = useTutorialDisplay({ sensors, error, experiment, tabs, selectedId,
+    systemLabel: selection.system.label }, tutorial.active, tutorialScope);
+  const view = display.value;
   return (
     <>
-    <header className="appHeader" aria-label="Experiment toolbar">
-      <div className="header-left"><button type="button" className="ping-btn" onClick={back}>Change selection</button></div>
-      <div className="header-center"><div className="header-meta">
-        <span className="header-meta-strong">System: {selection.system.label}</span>
-        {tabs}
-        {sensors && <strong className="header-sensor-count">{sensors.length} {sensors.length === 1 ? "sensor" : "sensors"}</strong>}
-        <span className="header-readonly-status">{experiment?.status && `${experiment.status} · `}Read only</span>
+    <header className={`appHeader ${tutorial.active ? "tutorial-display-frozen" : ""}`} aria-label="Experiment toolbar">
+      <div className="header-left"><button type="button" className="ping-btn" data-tour="main-home" onClick={back}>Change selection</button></div>
+      <div className="header-center"><div className="header-meta" data-tour="main-overview">
+        <span className="header-meta-strong">System: {view.systemLabel}</span>
+        {view.tabs}
+        {view.sensors && <strong className="header-sensor-count" data-tour="sensor-count">{view.sensors.length} {view.sensors.length === 1 ? "sensor" : "sensors"}</strong>}
+        <span className="header-readonly-status">{view.experiment?.status && `${view.experiment.status} · `}Read only</span>
       </div></div>
       <div className="header-right">
         <AnalyzeLink />
         <button type="button" className="ping-btn ping-btn-green" disabled title="Experiment management requires a current management dashboard">New EXP</button>
         <div className="settings-btn-wrap">
-          <button type="button" className="icon-btn" data-tour="main-settings" aria-label="Settings"
+          <button type="button" className="icon-btn" data-tour="main-settings" aria-label="Settings" title="Settings"
             aria-expanded={settingsOpen} aria-controls="reg-dashboard-settings-menu" onClick={() => setSettingsOpen(value => !value)}>
             <Settings size={20} />
           </button>
-          <div id="reg-dashboard-settings-menu" className={`settings-dropdown ${settingsOpen ? "open" : ""}`}>
+          <div id="reg-dashboard-settings-menu" data-tour="main-settings-menu" className={`settings-dropdown ${settingsOpen ? "open" : ""}`}>
+            <button type="button" className="settings-option settings-tutorial" onClick={() => tutorial.start("dashboard")}><BookOpen size={16} aria-hidden="true" /> View tutorial</button>
             <button type="button" className="settings-option reg-sign-out" onClick={onSignOut}><LogOut size={15} /> Sign out</button>
           </div>
         </div>
       </div>
-      <PiLiveToolbar />
+      <PiLiveToolbar frozen={tutorial.active} />
     </header>
-    <main className="reg-access" data-testid="reggie-readings" data-owner={selection.system.owner}
-      data-system={selection.system.mac_address} data-experiment-id={experiment?.id}>
+    <main className={`reg-access ${tutorial.active ? "tutorial-display-frozen" : ""}`} data-testid="reggie-readings" data-owner={selection.system.owner}
+      data-system={selection.system.mac_address} data-experiment-id={view.experiment?.id}>
       <section className="reg-panel readings">
-        <h1 className="experiment-heading">{experiment?.name ?? "All accessible experiments"}</h1>
-        {error && <p role="alert">{error}</p>}
-        {!sensors?.length && !error && (
+        <h1 className="experiment-heading">{view.experiment?.name ?? "All accessible experiments"}</h1>
+        {view.error && <p role="alert">{view.error}</p>}
+        {!view.sensors?.length && !view.error && (
           <p>
-            {sensors ? "No accessible sensors." : "Loading readings…"}
+            {view.sensors ? "No accessible sensors." : "Loading readings…"}
           </p>
         )}
         <div className="reg-sensors">
-          {sensors?.map((sensor) => {
-            const status = sensorStatusMeta(sensor);
+          {view.sensors?.map((sensor, index) => {
+            const status = sensorStatusMeta(sensor, tutorial.active ? display.now : undefined);
             const open = () => setSelectedId(JSON.stringify([sensor.experiment, sensor.id]));
             return (
               <SensorCard
@@ -397,6 +413,7 @@ function ExperimentReadings({ selection, experiment, scope, back, onSignOut, tab
                 className={status.kind}
                 statusLabel={status.label}
                 pinging={false}
+                tourAttr={index === 0 ? "main-open-sensor" : undefined}
                 registerRef={() => {}}
                 onClick={open}
                 onDoubleClick={open}
@@ -409,8 +426,8 @@ function ExperimentReadings({ selection, experiment, scope, back, onSignOut, tab
             );
           })}
         </div>
-        {sensors
-          ?.filter((sensor) => JSON.stringify([sensor.experiment, sensor.id]) === selectedId)
+        {view.sensors
+          ?.filter((sensor) => JSON.stringify([sensor.experiment, sensor.id]) === view.selectedId)
           .map((sensor) => (
             <section
               className="reg-packet"
@@ -439,6 +456,8 @@ function ExperimentReadings({ selection, experiment, scope, back, onSignOut, tab
           ))}
       </section>
     </main>
+    <OnboardingTour active={tutorial.active} label={tutorial.label} stepIndex={tutorial.stepIndex}
+      steps={tutorial.steps} onNext={tutorial.next} onBack={tutorial.back} onClose={tutorial.finish} />
     </>
   );
 }

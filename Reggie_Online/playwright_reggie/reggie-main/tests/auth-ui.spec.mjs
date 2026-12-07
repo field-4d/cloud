@@ -11,7 +11,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeEnabled();
     await expect(page.getByRole('link', { name: 'Analyze' })).toHaveCount(0);
     await expect.poll(() => page.getByAltText('Field4D').evaluate(img => img.naturalWidth)).toBe(498);
-    await expect.poll(() => page.locator('.reg-login-photo img').evaluate(img => img.naturalWidth)).toBe(1920);
+    // The original/current Reggie entry uses the Field4D logo without a photo panel.
+    await expect(page.locator('.reg-login-photo')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const path = info.outputPath('layout.png');
     await page.screenshot({path});
@@ -27,7 +28,8 @@ for (const role of ['read', 'admin', 'no grant']) {
     expect(new URL(localOrigin).hostname).toBe('127.0.0.1');
     await context.addInitScript(host => {
       window.__FIREBASE_DEFAULTS__ = { emulatorHosts: { auth: host } };
-      localStorage.setItem('field4d_onboarding_seen_v1', '1');
+      localStorage.setItem('field4d_dashboard_tutorial_seen_v1', '1');
+      localStorage.setItem('field4d_experiment_tutorial_seen_v1', '1');
     }, emulator);
     const email = 'reggie-' + Date.now() + '@example.test';
     const row = { email, role, owner, mac_address: mac, device_name: 'Fixture Pi', experiment: role === 'admin' ? '*' : experiment };

@@ -1,0 +1,80 @@
+name: Reggie checks
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reggie:
+    name: Reggie validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect Reggie changes
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$BASE" "$HEAD" -- Reggie_Online/Reggie-main Reggie_Online/playwright_reggie/reggie-main .github/workflows/reggie-check.yml; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then exit "$status"; fi
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Unrelated projects
+        if: steps.scope.outputs.changed == 'false'
+        run: echo 'No Reggie changes; this required check completes without running Reggie tests.'
+      - uses: actions/setup-node@v4
+        if: steps.scope.outputs.changed == 'true'
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            Reggie_Online/Reggie-main/package-lock.json
+            Reggie_Online/playwright_reggie/reggie-main/package-lock.json
+      - name: Install application dependencies
+        if: steps.scope.outputs.changed == 'true'
+        working-directory: Reggie_Online/Reggie-main
+        run: npm ci
+      - name: Application build and checks
+        if: steps.scope.outputs.changed == 'true'
+        working-directory: Reggie_Online/Reggie-main
+        env:
+          ALERT_DELIVERY_MODE: dry_run
+        run: npm run check
+      - name: Install browser-test dependencies
+        if: steps.scope.outputs.changed == 'true'
+        working-directory: Reggie_Online/playwright_reggie/reggie-main
+        run: npm ci
+      - name: Install Desktop Chrome
+        if: steps.scope.outputs.changed == 'true'
+        working-directory: Reggie_Online/playwright_reggie/reggie-main
+        run: npx playwright install --with-deps chrome ffmpeg
+      - name: Synthetic Faculta START EXP
+        id: browser
+        if: steps.scope.outputs.changed == 'true'
+        working-directory: Reggie_Online/playwright_reggie/reggie-main
+        run: npm run test:ci
+      - name: Upload synthetic failure evidence
+        if: failure() && steps.browser.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: reggie-start-exp-failure
+          path: Reggie_Online/playwright_reggie/reggie-main/.runtime/ci/
+          include-hidden-files: true
+          retention-days: 7

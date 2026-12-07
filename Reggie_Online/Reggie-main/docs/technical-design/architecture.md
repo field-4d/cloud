@@ -28,7 +28,10 @@ The browser communicates directly with Field 4D for metadata and sensor operatio
 | Module | Responsibility |
 | --- | --- |
 | `src/main.tsx` | Installs input handling and mounts React in strict mode |
+| `src/ReggieAccess.tsx` and `ReggieDashboardPicker.tsx` | Google/Firebase entry, current permission grants, dashboard selection, and restricted per-experiment read views |
 | `src/App.tsx` | Owns connection selection, navigation, experiments, sensor state, mutations, polling and WebSocket handling |
+| `src/PiLive.tsx` | Existing Pi lease provider and toolbar; exposes memoized initial presentation readiness without changing lease effects or polling |
+| `src/useReggieTutorial.ts`, `useTutorialDisplay.ts`, `tutorials.ts` and `OnboardingTour.tsx` | Two explanatory guides, local navigation, presentation snapshots, and Spotlight positioning; no backend writes or stored experiment values |
 | `src/features/dashboard/api.ts` | Maps backend records and performs Field 4D HTTP requests |
 | `src/features/dashboard/metadataContract.ts` | Normalizes metadata writes and checks update results |
 | `src/features/dashboard/selectors.ts` and `useDashboardSensors.ts` | Derive status, tabs, filtering, sorting, counts and setup progress |
@@ -52,7 +55,9 @@ React state and hooks coordinate the frontend; there is no application state lib
 | Pending experiments | Browser local storage in `field4d_pending_experiments_v1`, scoped by owner and gateway |
 | Optional setup steps skipped by the user | Browser local storage in `field4d_setup_skips_v2`, scoped by gateway and experiment |
 | Sensor replacement history | Browser local storage in `field4d_sensor_swap_history_v1` |
-| Onboarding completion | Browser local storage in `field4d_onboarding_seen_v1` |
+| Dashboard guide completion/dismissal | Browser local storage in `field4d_dashboard_tutorial_seen_v1`, shared across Dashboard permission variants |
+| New EXP guide completion/dismissal | Independent browser local-storage flag in `field4d_experiment_tutorial_seen_v1` |
+| Tutorial display snapshot | In-memory rendering ref and fixed display time; discarded on exit while live state continues updating |
 | Current filters, open dialogs, selection and edit drafts | React state |
 | Alert configurations, instances, action history, delivery history and processed request IDs | Node.js memory, persisted to `.field4d-alert-state.json` unless configured otherwise |
 

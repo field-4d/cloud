@@ -4,12 +4,44 @@ Field 4D manages environmental sensors connected to Raspberry Pi gateways. Resea
 
 The application uses React, TypeScript, and Vite. A separate Node.js service handles alert parsing, rule evaluation, notification delivery, and alert lifecycle actions. Sensor registration, permissions, experiment queries, and live events come from an external Field 4D API; that backend is not included in this repository.
 
+## Ori's local development review
+
+The current local revision is **Local v1.1.10**. There are two explanatory tutorials: Dashboard and New EXP. The shared Dashboard guide omits management-only controls for restricted viewers; it does not change permissions. Every step uses one or two short sentences, and navigation never requires configuration or saves real data.
+
+This change corresponds to the approved Local v1.1.10 source checkpoint. The local version badge was removed before this PR; existing checkpoints remain local and unchanged. The PR follow-up adds reproducible test commands and a minimal GitHub Actions check; see the [browser-test setup](../playwright_reggie/reggie-main/README.md#reproducible-commands-pr-1-follow-up). A blank `.env.example` supplies the existing lint prerequisite, and the tutorial check injects a synthetic loopback API base into its mocked-fetch harness so `npm ci` and `npm run check` work without private environment settings. Application runtime source and backend contracts are unchanged by this follow-up.
+
+In pending-experiment assignment, choosing All gives Assign Selected a subtle mint heartbeat. It pauses during assignment, clears after successful assignment or selection/navigation changes, and respects reduced-motion preferences. Tutorial display freezing also pauses it.
+
+Successful setup saves and explicit SKIP actions open the next incomplete section using the existing four setup checks. Completed sections are passed over without changing their data or Skip flags; finishing Labels returns to an earlier incomplete section if necessary. Failed or incomplete saves stay in place. Existing partial-coordinate completion rules and missing-coordinate notices are preserved. Closing a modal cancels automatic progression, and LIVE editing keeps its existing behavior.
+
+In v1.1.10 the setup Alerts row stays visible, gray, disabled, and labeled COMING SOON, using the existing Settings gray colors. It never displays a green V or a sidebar SKIP/Completed control. Alerts still counts as a required setup check, as Ori confirmed: after a successful preceding Save or SKIP, the sequential flow presents the existing informational Alerts panel with an explicit SKIP. This action completes the requirement without configuring alerts; no automatic skip or start is added. Existing alert components and service contracts outside pending setup are preserved.
+
+Individual label assignment/removal stays in the current Assign tab. Complete Labels explicitly finishes navigation from that section; it is enabled only when the existing Labels checkmark is green, including a prior explicit SKIP. Individual saves do not advance. This adds no new persisted completion flag and does not change START EXP readiness. Completing all setup only returns to the dashboard: the user must explicitly choose START EXP and confirm its summary.
+
+The final v1.1.9 menu adjustment places END EXP directly below DELETE SENSORS in Settings, using the existing red danger style. Its LIVE/management visibility, existing confirmation dialog and action handler are unchanged.
+
+The guide waits for initial metadata and experiment-list availability, the current tab's pending metadata load, and initial reading attempts before opening. Replaying immediately after switching to ALL or INDEFINITE waits for that load to settle; an older request cannot clear the newer request's loading flag. Both dashboard permission paths also wait for Pi LIVE's initial lease response or failure, so the guide cannot capture its initial loading message. Systems without a lease API are already settled. This readiness is a memoized presentation field in the existing Pi LIVE context, separate from the toolbar's one-second updates; lease logic and polling are unchanged.
+
+While the guide is open, a small in-memory presentation snapshot holds the displayed tabs, cards, counts, setup state, and Pi LIVE toolbar steady. Metadata and snapshot polling, WebSocket handling, status calculations, and Pi LIVE lease management continue normally in the background. Later loading does not interrupt an active guide. Closing, skipping, or finishing immediately renders the latest received state; it does not wait for another fetch. Only the independent `field4d_dashboard_tutorial_seen_v1` and `field4d_experiment_tutorial_seen_v1` completion flags are stored for tutorials in this browser's local storage. Settings replays New EXP in a pending experiment and Dashboard elsewhere. Neither guide stores experiment values.
+
+Only the relevant explanatory menus open as steps change. Tutorial navigation no longer reaches background outside-click handlers. Spotlight observes its target and late-mounted menus and repositions on layout, scrolling, and viewport changes. The native modal keeps background controls unavailable during guidance. Outside a tutorial, the existing components receive current live state and retain their normal behavior.
+
+The Indefinite pill text remains the original `#4b5563`; the INDEFINITE heading and Activity filter dot retain their blue-gray `#7282a0`. The Dashboard filter-height implementation and the approved four-step START EXP validation are unchanged. Alerts retains its required completion state even though its sidebar row stays neutral.
+
+`npm run check` passed for v1.1.9, including all sixteen readiness combinations, disabled setup/Settings Alerts, explicit SKIP, next-section selection, heartbeat rendering, contracts, build and existing tutorial checks. Targeted in-memory execution of actual App handlers/effect also checked Save/SKIP progression, partial coordinates, errors, closed/tab-changed dialogs, label Assign persistence, LIVE/tutorial isolation and absence of automatic start. No visual browser test was run. The build retains its existing large-chunk warning.
+
+Those checks preceded the final END EXP color/order adjustment. At Ori's request, no additional tests or build were run for that menu-only amendment; it is saved in the same v1.1.9 checkpoint, with the earlier snapshot retained internally.
+
+Final v1.1.10 validation: `npm.cmd run check` passed with exit code 0, including all twelve stages, the production build and smoke test. The existing large-chunk warning remains. Desktop Playwright results were 82 passed, 6 skipped and 3 environment-blocked download cases (retained as failures in the native report), with zero confirmed desktop application defects in tested workflows. Independent HTTP/Blob controls also failed to download; Ori subsequently verified CSV downloading in normal Chrome. Mobile findings are outside this release scope.
+
+After badge removal, two targeted Desktop Chrome smoke cases passed using synthetic Development-Testing (Faculta) data only; the runner stalled during shutdown and was stopped. Full reports, traces, videos, private environment files and checkpoints stay local. See [Local review status](docs/LOCAL_REVIEW_STATUS.md) for remaining limits. Real Google authentication, production permissions, live backend integration and Field4D SSO are not fully verified. The existing private React test driver remains a maintenance follow-up. This PR does not deploy or modify GCP.
+
 ## Windows daily development and isolated review
 
 Daily hot reload uses your normal Chrome profile and the real Firebase account and Field4D grants:
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\nir\Documents\xps drive\PhD\8. Field 4D\27. Reggie_Online\Reggie-main'
+Set-Location -LiteralPath 'C:\Users\ori14\Reggie-first-change\restart-2026-12-03\work\Reggie-main'
 npm.cmd run dev:app
 ```
 
@@ -21,10 +53,10 @@ The signed-in entry panel shows the original Field4D logo, Welcome back, and the
 
 On **Open a dashboard**, Owner is optional. One owner is text; multiple owners start at All owners. Choose a specific System before Experiment appears. A unique permitted System is selected automatically and shown as text. System names hide hardware addresses; duplicates use readable qualifiers. Experiments are a flat, permission-filtered list for that System. Switching Systems clears the experiment. A compatible Owner filter preserves it. **Open dashboard** is always the explicit final action, including an authorized empty-system management dashboard.
 
-Fixture checks use a separate component harness at `/review/picker.html`, supplied exclusively with test data. It does not bypass authentication in the normal app and is not part of the production index build. The fixture suite intercepts remote data and blocks writes:
+Fixture checks use a separate component harness at `/review/picker.html`, supplied exclusively with test data. It does not bypass authentication in the normal app and is not part of the production index build. The fixture suite intercepts remote data and blocks writes. The following Playwright commands describe the dedicated testing stage and require new authorization; they are not part of this revision's checks:
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\nir\Documents\xps drive\PhD\8. Field 4D\27. Reggie_Online\playwright_reggie\reggie-main'
+Set-Location -LiteralPath 'C:\Users\ori14\Reggie-first-change\restart-2026-12-03\work\playwright_reggie\reggie-main'
 npm.cmd run test:pickers
 npm.cmd run test:entry
 npm.cmd run test:layout
@@ -33,7 +65,7 @@ npm.cmd run test:layout
 The separate real-account review opens **headed Chrome in a clean, temporary Playwright context**. It never uses your normal Chrome profile, does not save credentials, and intentionally signs out at the end. Choose your account and complete university authentication yourself when it pauses:
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\nir\Documents\xps drive\PhD\8. Field 4D\27. Reggie_Online\playwright_reggie\reggie-main'
+Set-Location -LiteralPath 'C:\Users\ori14\Reggie-first-change\restart-2026-12-03\work\playwright_reggie\reggie-main'
 npm.cmd run review:login
 ```
 
@@ -110,15 +142,15 @@ Keep provider credentials in server environment variables. Variables starting wi
 
 ## Working with experiments
 
-1. Enter an email, load permissions, choose a PI, and open its dashboard.
+1. Sign in with Google/university authentication, choose a permitted System and optional Experiment, then choose Open dashboard. The manual email screen is a preserved legacy rollback flow.
 2. Create an experiment and assign available sensors. New experiments remain pending until started.
-3. Review sensor locations. Add coordinates, alerts, and labels, or explicitly skip the optional setup steps.
+3. Save sensor locations, then complete or explicitly skip Coordinates. Alerts stays gray with COMING SOON in the sidebar; use the explicit SKIP in its sequential informational panel to complete this required check. Save labels in Assign, then choose Complete Labels or explicitly SKIP. Successful completion moves to the next incomplete section. START EXP stays visible and disabled until all four setup checks are complete; SKIP counts as complete, while Alerts intentionally has no visible checkmark.
 4. Review the start summary and start the experiment. Adding sensors to an already live experiment is disabled.
 5. Use the dashboard to monitor readings, identify physical sensors by Ping, replace sensors, and manage alerts. The 3D map uses sensors with complete coordinates.
 
 Download a CSV from the selected experiment to obtain the supported column layout. Imports validate experiment identity, sensor LLAs, locations, coordinates, labels, and other metadata before upload. Validation errors open an editor for corrections; mismatched LLAs can also be identified using a physical sensor Ping.
 
-The analysis entry point and map/image uploads in the settings screen are not implemented. Sensor data requires a reachable external API; running the local alert service alone does not provide sensor fixtures.
+The dashboard's Analyze link opens `https://field4d.com/` in a new tab; the analysis application is hosted separately. Map/image uploads in the settings screen are not implemented. Sensor data requires a reachable external API; running the local alert service alone does not provide sensor fixtures.
 
 ## Commands and checks
 
@@ -137,6 +169,8 @@ The analysis entry point and map/image uploads in the settings screen are not im
 | `npm run check:csv` | Check CSV validation and upload contracts |
 | `npm run check:metadata` | Check metadata normalization and lifecycle payloads |
 | `npm run check:sensor-counts` | Check dashboard sensor counts |
+| `npm run check:experiment-setup` | Check four-step readiness, explicit Skip, next-section selection, assignment heartbeat, start buttons, and disabled setup/Settings ALERTS |
+| `npm run check:tutorials` | Check the two guides, permissions, data freeze with background reads, immediate release, navigation, and Spotlight without a browser |
 | `npm run check:input-language` | Check input filtering and coordinate drafts |
 | `npm run smoke` | Check that built HTML references existing, nonempty assets |
 | `npm run check` | Run lint, build, all contract/service checks, and the build smoke check |

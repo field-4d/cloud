@@ -264,10 +264,6 @@ export function useDashboardSensors({
     [alertAssignments, allCurrentExperimentSensors]
   );
 
-  const allChecklistStepsComplete =
-    checklistState.names &&
-    allCurrentExperimentSensors.length > 0;
-
   const mapSourceSensors = useMemo(() => {
     return allCurrentExperimentSensors.filter((sensor) => hasCompleteCoordinates(sensor));
   }, [allCurrentExperimentSensors]);
@@ -293,7 +289,6 @@ export function useDashboardSensors({
     canManageSelectedExperiment,
     canTransferFiles,
     checklistState,
-    allChecklistStepsComplete,
     mapSourceSensors,
   };
 }

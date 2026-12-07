@@ -16,10 +16,12 @@
     "check:csv": "node scripts/check-csv-validation.mjs",
     "check:metadata": "node scripts/check-metadata-contract.mjs",
     "check:sensor-counts": "node scripts/check-sensor-counts.mjs",
+    "check:experiment-setup": "node scripts/check-experiment-setup.mjs",
+    "check:tutorials": "node scripts/check-tutorials.mjs",
     "check:input-language": "node scripts/check-input-language.mjs",
     "build": "tsc -b && vite build",
     "smoke": "node scripts/smoke.mjs",
-    "check": "npm run lint && npm run build && npm run check:alert-ai && npm run check:alert-service && npm run check:alert-e2e && npm run check:csv && npm run check:metadata && npm run check:sensor-counts && npm run check:input-language && npm run smoke",
+    "check": "npm run lint && npm run build && npm run check:alert-ai && npm run check:alert-service && npm run check:alert-e2e && npm run check:csv && npm run check:metadata && npm run check:sensor-counts && npm run check:experiment-setup && npm run check:tutorials && npm run check:input-language && npm run smoke",
     "preview": "vite preview"
   },
   "dependencies": {

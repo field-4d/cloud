@@ -68,9 +68,9 @@ These activities have different persistence owners. A successful sensor metadata
 
 ### 1.2 Boundaries of the delivered application
 
-The repository does not implement sensor firmware, the gateway process, the external permissions service or the Field 4D metadata API. It also does not implement the analysis entry point, image calibration uploads, a database-backed alert store, a model-recommendation ingestion pipeline or a production delivery queue.
+The repository does not implement sensor firmware, the gateway process, the external permissions service or the Field 4D metadata API. The implemented Analyze link opens the separately hosted `https://field4d.com/` application; this repository does not supply that analysis backend. Image calibration uploads, a database-backed alert store, a model-recommendation ingestion pipeline and a production delivery queue are not implemented here.
 
-The distinction between an available interface and an implemented backend is significant. A disabled or informational UI entry does not imply a working analysis or image pipeline. The SQL schemas describe possible history storage without providing database writes.
+The distinction between an available interface and an implemented backend is significant. The external analysis link is functional; disabled image-upload entries do not imply an implemented image pipeline. The SQL schemas describe possible history storage without providing database writes.
 
 ## 2. Runtime topology
 
@@ -155,7 +155,7 @@ Pure transformations and domain checks are concentrated in the contract, selecto
 
 ### 4.1 Connection and scope
 
-A connection consists of email, owner, gateway MAC address and a display label. Email is used to look up options; owner and MAC address are sent to sensor and alert operations. The display label is presentation data and cannot replace the hardware scope.
+A connection consists of email, owner, gateway MAC address and a display label. Normal entry uses the Google/Firebase account and its current grants through ReggieAccess and the dashboard picker. The manual email lookup and preference defaults belong to the preserved legacy rollback flow. Owner and MAC address scope sensor and alert operations; a display label cannot replace that hardware scope.
 
 Gateway selection has three effects: it changes request parameters, changes the inventory displayed by the dashboard and replaces the active WebSocket effect. Saved browser defaults can restore a selection, but they do not prove that the user may access it.
 
@@ -234,7 +234,8 @@ Closing a runtime instance does not remove its rule. A later breach can reopen t
 | field4d_pending_experiments_v1 | Pending experiments and remembered selection by gateway scope |
 | field4d_setup_skips_v2 | Optional setup choices by gateway and experiment |
 | field4d_sensor_swap_history_v1 | Replacement details keyed by sensor identity |
-| field4d_onboarding_seen_v1 | Whether onboarding has been dismissed or completed |
+| field4d_dashboard_tutorial_seen_v1 | Dashboard guide finished, skipped, or dismissed with Escape in this browser |
+| field4d_experiment_tutorial_seen_v1 | Independent New EXP guide completion/dismissal flag in this browser |
 
 Some storage helpers catch parse or write errors and continue with empty state or without persistence. Other preference writes are not wrapped uniformly. Storage failures should be tested as individual paths rather than assumed to have one application-wide policy.
 
@@ -256,8 +257,8 @@ sequenceDiagram
     participant UI as Browser
     participant API as Field 4D API
     participant WS as Sensor WebSocket
-    Operator->>UI: Enter email and load permissions
-    UI->>API: Resolve permitted owners and gateways
+    Operator->>UI: Sign in with Google/university account
+    UI->>API: Load current permissions for the authenticated account
     API-->>UI: Gateway options and labels
     Operator->>UI: Select gateway and open dashboard
     UI->>API: Load experiment metadata
@@ -272,6 +273,8 @@ Sensor metadata and packet snapshots are requested concurrently. Packet retrieva
 
 Opening an experiment loads the inventories needed to preserve other experiment tabs and the unassigned pool. The visible tab is a derived view, not the entire loaded sensor array.
 
+Dashboard and New EXP tutorials are explanatory. Their initial presentation waits for current-tab loading and the first Pi LIVE lease result or failure, then holds only displayed values and the display clock. Live state, requests, polling, WebSocket handling and lease management continue. Exit immediately renders the latest values. No experiment configuration is stored by the guide; only its two browser completion flags persist.
+
 ApiSync currently acknowledges Last_Package to its sender and stores it for snapshot reads. A browser WebSocket Ping alone does not update an existing card’s Last Seen timestamp. The socket URL contains no owner/gateway subscription parameters. The snapshot scheduler uses the dashboard’s authorized HTTP scopes.
 
 ### 6.2 Prepare and start an experiment
@@ -280,12 +283,14 @@ ApiSync currently acknowledges Last_Package to its sender and stores it for snap
 2. Create a pending browser record and preserve it in the scoped cache.
 3. Assign selected unassigned sensors with canonical experiment metadata.
 4. Review sensor locations and validate uniqueness within the relevant group.
-5. Supply coordinates, alerts and labels, or explicitly skip those optional setup items.
+5. Supply coordinates or explicitly skip them. Setup Alerts is COMING SOON and requires its explicit SKIP when not already complete. Individual label saves stay in Assign; choose Complete Labels or explicitly skip that optional section. Successful section completion opens the next incomplete section without marking other requirements complete.
 6. Build a start summary using non-replaced experiment sensors.
 7. Validate required setup and coordinate coverage conditions.
 8. Switch the displayed experiment optimistically to LIVE.
 9. Write lifecycle metadata and reload experiments and sensors.
 10. On failure, restore the prior displayed status and preserve pending cache state where applicable.
+
+Setup progression never invokes steps 6–9 automatically. All four displayed checkmarks, including explicit optional SKIP, remain required by both START EXP entry buttons, the summary and final start guard. The existing alert service/component contracts remain available outside the pending setup entry.
 
 Step 10 restores the interface. It cannot undo a subset of external metadata updates that already succeeded. The start workflow therefore requires reconciliation after a partial write, not an assumption that the previous status represents all sensors.
 
