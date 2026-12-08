@@ -59,6 +59,20 @@ def parse_serial_line(raw: str):
 
     line = raw.strip()
 
+    # Nofar's metrics blocks (NOFAR_JSON_START/END), see parser/nofar_parser.py
+    # Any error here resets the capture and the line goes on to the parsers below.
+    try:
+        from . import nofar_parser
+        nofar_result = nofar_parser.feed(line)
+        if nofar_result is not nofar_parser.NOT_NOFAR:
+            return nofar_result
+    except Exception as e:
+        try:
+            nofar_parser.reset()
+        except Exception:
+            pass
+        print(f"[NOFAR] parser error, capture reset, line passed on: {e!r}")
+
     # C7 Energest blocks (ENERGEST_JSON_START/END), see parser/energest_parser.py
     # Fail open: any error here resets the Energest capture and the line goes on to the parser below, unchanged.
     try:
