@@ -59,6 +59,20 @@ def parse_serial_line(raw: str):
 
     line = raw.strip()
 
+    # C7 Energest blocks (ENERGEST_JSON_START/END), see parser/energest_parser.py
+    # Fail open: any error here resets the Energest capture and the line goes on to the parser below, unchanged.
+    try:
+        from . import energest_parser
+        energest_result = energest_parser.feed(line)
+        if energest_result is not energest_parser.NOT_ENERGEST:
+            return energest_result
+    except Exception as e:
+        try:
+            energest_parser.reset()
+        except Exception:
+            pass
+        print(f"[ENERGEST] parser error, capture reset, line passed on: {e!r}")
+
     if line.startswith("PING received from:"):
         return {
             "type": "PING",
