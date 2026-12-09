@@ -16,7 +16,7 @@ Optionally, a Pi-attached **virtual freezer sensor** (MAX31855 thermocouple over
     - route `Last_Package` independently according to device state:
       - **NORMAL:** keep only the latest packet per LLA in a dedicated cache and send one multi-sensor batch at the synchronized 3-minute boundary,
       - **LIVE:** preserve the legacy behavior and queue every incoming sensor packet immediately,
-    - and get persisted to DuckDB on the next 3-minute flush.
+    - and enter their original three-minute window for queued persistence to DuckDB.
 - Syncs metadata from the Firestore-backed API into DuckDB `sensors_metadata`, including multiple active experiments when the payload contains more than one `Exp_Name`.
 - Uploads DuckDB `sensors_data` and `packet_events` to BigQuery through the `f4d-bq-sync` HTTP service:
   - **Automatic:** after a successful timed flush, `services/flush_service.py` calls `DB.run_sync()` for all experiments marked active in `sensors_metadata`.
@@ -47,10 +47,10 @@ flowchart TD
   VS --> G
 
   I[services.start_flush_thread] --> J[3-minute boundary]
-  J --> K[DB.pop_flash_memory_snapshot]
-  K --> N[services.metadata_service.sync_metadata_for_interval]
+  J --> K[Seal due windows to disk]
+  I --> N[Independent metadata refresh]
   N --> O[(DuckDB sensors_metadata)]
-  K --> L[DB.write_flash_buffer_to_sensors_data]
+  K --> L[Writer commits up to three windows]
   L --> M[(DuckDB sensors_data)]
   L --> P[(DuckDB packet_events)]
   L -->|on successful write| Q[DB.run_sync active experiments]
@@ -139,25 +139,18 @@ This is the exact flow when a sensor package is received:
 - **NORMAL:** `update_last_package_cache(packet_for_buffer)` keeps only the latest merged packet for each LLA. Repeated packets in the same interval update that sensor's cached values rather than accumulating history.
 
 6. Timed flush / device heartbeat:
-`start_flush_thread()` runs a daemon worker aligned to the next 3-minute boundary.
+`start_flush_thread()` starts a window clock, a FIFO writer and a device control worker.
 - At each boundary, `send_device_heartbeat()` reports device health and receives the stream lease (`active`, `open_until`, `remaining_seconds`).
 - `update_stream_state()` updates the Pi-local NORMAL/LIVE state.
 - A LIVE lease also expires locally when `open_until` passes.
 - In NORMAL, the Last_Package cache is popped and queued as one multi-sensor batch.
 - On a `NORMAL -> LIVE` transition, the accumulated NORMAL cache is also popped and sent once before immediate LIVE behavior continues.
 
-7. Metadata refresh before write:
-- `sync_metadata_for_interval()` refreshes local metadata so the interval write uses the latest active experiment rows.
+7. The control worker refreshes metadata independently. Each window keeps its captured metadata for enrichment.
 
-8. Atomic flush at boundary:
-- `pop_flash_memory_snapshot()` takes and clears current buffer atomically.
-- `write_flash_buffer_to_sensors_data(snapshot)` writes long-format rows into DuckDB `sensors_data`.
-- The flush interval timestamp is normalized to local naive time and trimmed to second precision.
-- If write fails, `restore_flash_memory_snapshot(snapshot)` restores data to avoid loss.
+8. The clock atomically publishes closed windows as JSON in the spool. The systemd unit sets `F4D_WINDOW_SPOOL=/var/lib/f4d-3min-windows`. The writer picks up to three pending windows in order and commits their measurements and packet events in one DuckDB transaction. Each row keeps its original window timestamp and deterministic ID. A failed write leaves the source available for retry. Packet count mismatches preserve the source as `.json.retained` for review.
 
-9. BigQuery upload (after a successful write):
-- `run_sync(table="both", exp_name=None, ...)` asks the cloud service for the last uploaded timestamp per experiment and table, then uploads only newer rows for each **active** experiment in `sensors_metadata`.
-- Failures are logged and do not roll back the DuckDB write.
+9. After local commit, the writer runs incremental BigQuery sync for both tables. New packets continue entering their own windows during slow writes and uploads. Cloud updates can contain several original windows. Pending spool files survive a service restart. Packets still in the open in-memory window can be lost on shutdown.
 
 10. Repeat:
 New packets continue accumulating in a fresh interval buffer until the next boundary.
@@ -187,8 +180,8 @@ sequenceDiagram
   end
 
   T->>T: wait to next 3-minute boundary
-  T->>F: pop_flash_memory_snapshot()
-  T->>D: write_flash_buffer_to_sensors_data(snapshot)
+  T->>F: take_closed_windows()
+  T->>D: save_interval(prepared rows from spool)
   Note over T,D: On OK: run_sync() -> BigQuery via f4d-bq-sync
 ```
 
@@ -211,7 +204,7 @@ sequenceDiagram
     - JSON payload blocks
 
 - `DB/flash_memory.py`
-  - Thread-safe in-memory buffer keyed by `ipv6`.
+  - Thread-safe in-memory buffers keyed by interval and sensor IPv6.
   - Supports update, snapshot pop, and restore for fault-tolerant flush.
   - Stores packet arrival timestamps in UTC ISO `...Z` format before DB normalization.
 
@@ -232,7 +225,7 @@ sequenceDiagram
   - Flush worker aligned to 3-minute clock boundaries.
   - Sends the device heartbeat and updates local NORMAL/LIVE state.
   - In NORMAL (and on NORMAL -> LIVE transition), pops and queues the Last_Package batch.
-  - Refreshes metadata before each interval write.
+  - Refreshes metadata on the separate device control worker.
   - Moves buffered data into DuckDB `sensors_data` and `packet_events`.
   - On successful write, runs `run_sync()` for all active experiments (both tables) unless an exception is raised (errors are logged only).
 
@@ -387,7 +380,7 @@ python3 -m sensors.freezer_reader
   - Multiple rows may be active at once (distinct `Exp_Name` values with `Active_Exp = true`); BQ sync iterates those names when `exp_name` is not specified.
 
 - `sensors_data`:
-  - Time-series rows written every 3 minutes from flash buffer snapshots.
+  - Time-series rows labelled with the original three-minute window end.
   - One row per `(sensor, variable, flush interval)` with `Package_Count_3min`.
 
 - `packet_events`:
@@ -738,16 +731,16 @@ python3 main.py
 ```
 
 What to look for in logs:
-- `[SYNC] Waiting for 3-minute sync clock...`
+- `[WINDOW CLOCK] interval_seconds=180 ...`
 - `[FLASH] Updated buffer for sensor: ...`
 - In **NORMAL**: `[Last-Package Cache] Updated sensor: ...`
 - In **LIVE**: `[Web-Socket] Queued sensor data for upload: ...` followed by `[Fire-Store] LastPackage for ... received=True`
-- At boundary: `[SYNC] 3-minute boundary reached...`
+- At boundary: `[WINDOW SEALED] end=...`
 - Device state: `[DEVICE] Heartbeat OK ...` and `[DEVICE STATE] Mode remains NORMAL`, `NORMAL -> LIVE`, or `LIVE -> NORMAL`
 - NORMAL batch: `[Last-Package Batch] Queued ... sensors for upload` followed by `[Fire-Store] LastPackage batch for ... sensors received=True`
 - Metadata refresh: `[METADATA] Starting metadata refresh before interval write...`
-- Write summary: `[WRITE:sensors_data] ...` and `[WRITE:packet_events] ...`
-- After a successful write: `[BQ SYNC] - Starting Automatic BigQuery sync for active experiments...` then `[BQ SYNC RESULT] ...` or `[BQ SYNC ERROR] ...`
+- Write summary: `[WINDOW SAVED] ...` and `[LOCAL BATCH] ...`
+- After a successful write: `[WINDOW BQ] end=... status=ok ...` or `[BQ SYNC ERROR] ...`
 - With virtual freezer sensor enabled: `[FREEZER] Virtual freezer sensor started...`, periodic `[FREEZER] Packet injected: ...`, and `[FREEZER ALERT] ...` when alerts fire
 
 ### 5) Post-flush database checks
@@ -849,7 +842,7 @@ What the sync does:
   - usually means no active metadata row for that sensor LLA.
 - Metadata OK, no live upload:
   - check API reachability and `API_SYNC_URL` value.
-- Flash buffer restored after boundary:
+- Window write retry after boundary:
   - indicates timed write failure; check DB file permissions and logs.
 
 ## Serial Input Format
@@ -884,6 +877,18 @@ Recognized lines include:
 | `MAC_ADDRESS` | MAC address of `eth0` without colons |
 | `API_SYNC_URL` | ApiSync base URL (`http://` or `https://`) |
 | `F4D_BQ_SYNC_URL` | HTTP endpoint used by `DB/f4d_bq_sync.py` for BigQuery sync |
+
+## Checking three-minute windows
+
+Run the offline regression from the project root with `./venv/bin/python tests/check_window_batch.py`. Add `--real-delay` to hold the test writer for 240 seconds. The check uses a temporary DuckDB database and a simulated cloud endpoint.
+
+On the Pi, inspect recent window labels and acknowledgement delays:
+
+```bash
+journalctl -u f4d-main.service --since "30 minutes ago" --no-pager --grep='WINDOW (CLOCK|SEALED|SAVED|BQ|RETAINED|WRITE ERROR)|LOCAL BATCH'
+```
+
+On Morris, the trial used temporary systemd bind mounts. Before switching to the repository files, inspect `systemctl cat f4d-main.service` and confirm the effective spool path. Preserve pending spool files and check the on-device updater before restarting or rebooting with local-only changes. Verify consecutive window labels and counts around the cutover in the journal and in BigQuery.
 
 ## Troubleshooting
 

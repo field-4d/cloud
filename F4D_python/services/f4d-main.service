@@ -5,6 +5,8 @@ Requires=f4d-update.service f4d-env-initializer.service
 
 [Service]
 Type=simple
+StateDirectory=f4d-3min-windows
+Environment=F4D_WINDOW_SPOOL=/var/lib/f4d-3min-windows
 WorkingDirectory=/home/pi/F4D
 ExecStart=/home/pi/F4D/venv/bin/python -u /home/pi/F4D/main.py
 Restart=always

@@ -660,6 +660,7 @@ def run_sync(
     mac_address: Optional[str] = None,
     sync_url: Optional[str] = None,
     db_path: str = DB_PATH,
+    read_only: bool = True,
 ) -> Dict[str, Any]:
     env = load_env_file(ENV_PATH)
 
@@ -670,7 +671,7 @@ def run_sync(
     con: Optional[duckdb.DuckDBPyConnection] = None
 
     try:
-        con = get_db_connection(db_path)
+        con = get_db_connection(db_path, read_only=read_only)
 
         if exp_name:
             return sync_for_experiment(

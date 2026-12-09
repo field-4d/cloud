@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+from time import perf_counter
 from pathlib import Path
 from datetime import datetime, timezone
 import duckdb
@@ -113,63 +115,104 @@ def make_timebucket(ts: datetime | None):
     return int(ts.strftime("%Y%m%d%H%M"))
 
 
+@contextmanager
+def timing_stage(interval, stage, **details):
+    """Emit paired monotonic wall timings; a start alone identifies a running stage."""
+    if interval is None:
+        yield
+        return
+
+    fields = " ".join(f"{key}={value}" for key, value in details.items())
+    prefix = f"[DBTIME] interval={interval} stage={stage}"
+    print(f"{prefix} event=start {fields}".rstrip(), flush=True)
+    started = perf_counter()
+    try:
+        yield
+    except BaseException as exc:
+        elapsed = perf_counter() - started
+        print(f"{prefix} event=error seconds={elapsed:.6f} error={type(exc).__name__}", flush=True)
+        raise
+    else:
+        elapsed = perf_counter() - started
+        print(f"{prefix} event=end seconds={elapsed:.6f}", flush=True)
+
+
+@contextmanager
+def _timed_connection(interval, phase):
+    with timing_stage(interval, f"{phase}.open"):
+        con = get_connection()
+    try:
+        yield con
+    finally:
+        with timing_stage(interval, f"{phase}.close"):
+            con.close()
+
+
 def init_db():
     con = get_connection()
-    
-    con.execute("""
-    CREATE TABLE IF NOT EXISTS sensors_metadata (
-        metadata_id TEXT PRIMARY KEY,
-        LLA TEXT NOT NULL,
-        Owner TEXT,
-        Mac_Address TEXT,
-        Exp_ID INTEGER,
-        Exp_Name TEXT,
-        Exp_Location TEXT,
-        Active_Exp BOOLEAN,
-        Label TEXT,
-        Label_Options TEXT,
-        Location TEXT,
-        RFID TEXT,
-        Coordinates_X DOUBLE,
-        Coordinates_Y DOUBLE,
-        Coordinates_Z DOUBLE,
-        Frequency DOUBLE,
-        Is_Active BOOLEAN,
-        Is_Valid BOOLEAN,
-        Alerted BOOLEAN,
-        Battery_Percentage DOUBLE,
-        Email_Sent BOOLEAN,
-        Last_Seen TIMESTAMP,
-        Exp_Started_At TIMESTAMP,
-        Exp_Ended_At TIMESTAMP,
-        Created_At TIMESTAMP,
-        Updated_At TIMESTAMP,
-        Snapshot_At TIMESTAMP DEFAULT current_timestamp,
-        Source TEXT
-    );
-    """)
-
-    con.execute("""
-    CREATE INDEX IF NOT EXISTS idx_sensors_metadata_lla
-    ON sensors_metadata (LLA);
-    """)
-
-    con.execute("""
-    CREATE INDEX IF NOT EXISTS idx_sensors_metadata_exp_id
-    ON sensors_metadata (Exp_ID);
-    """)
-
-    con.execute("""
-    CREATE INDEX IF NOT EXISTS idx_sensors_metadata_exp_name
-    ON sensors_metadata (Exp_Name);
-    """)
-
-    con.execute("""
-    CREATE INDEX IF NOT EXISTS idx_sensors_metadata_lla_exp_id
-    ON sensors_metadata (LLA, Exp_ID);
-    """)
-
+    _init_metadata_schema(con)
     return con
+
+
+def _init_metadata_schema(con, interval=None):
+    with timing_stage(interval, "ddl.sensors_metadata"):
+        con.execute("""
+        CREATE TABLE IF NOT EXISTS sensors_metadata (
+            metadata_id TEXT PRIMARY KEY,
+            LLA TEXT NOT NULL,
+            Owner TEXT,
+            Mac_Address TEXT,
+            Exp_ID INTEGER,
+            Exp_Name TEXT,
+            Exp_Location TEXT,
+            Active_Exp BOOLEAN,
+            Label TEXT,
+            Label_Options TEXT,
+            Location TEXT,
+            RFID TEXT,
+            Coordinates_X DOUBLE,
+            Coordinates_Y DOUBLE,
+            Coordinates_Z DOUBLE,
+            Frequency DOUBLE,
+            Is_Active BOOLEAN,
+            Is_Valid BOOLEAN,
+            Alerted BOOLEAN,
+            Battery_Percentage DOUBLE,
+            Email_Sent BOOLEAN,
+            Last_Seen TIMESTAMP,
+            Exp_Started_At TIMESTAMP,
+            Exp_Ended_At TIMESTAMP,
+            Created_At TIMESTAMP,
+            Updated_At TIMESTAMP,
+            Snapshot_At TIMESTAMP DEFAULT current_timestamp,
+            Source TEXT
+        );
+        """)
+
+    with timing_stage(interval, "ddl.idx_sensors_metadata_lla"):
+        con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_sensors_metadata_lla
+        ON sensors_metadata (LLA);
+        """)
+
+    with timing_stage(interval, "ddl.idx_sensors_metadata_exp_id"):
+        con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_sensors_metadata_exp_id
+        ON sensors_metadata (Exp_ID);
+        """)
+
+    with timing_stage(interval, "ddl.idx_sensors_metadata_exp_name"):
+        con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_sensors_metadata_exp_name
+        ON sensors_metadata (Exp_Name);
+        """)
+
+    with timing_stage(interval, "ddl.idx_sensors_metadata_lla_exp_id"):
+        con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_sensors_metadata_lla_exp_id
+        ON sensors_metadata (LLA, Exp_ID);
+        """)
+
 
 
 def get_next_exp_id(con):
@@ -951,109 +994,120 @@ def apply_sensor_metadata_payload(response_payload, exp_id_sync_callback=None):
     }
 
 
-def init_sensors_data_table(con):
+def init_sensors_data_table(con, interval=None):
     """
     Initialize the sensors_data table if it does not exist.
     """
-    con.execute("""
-    CREATE TABLE IF NOT EXISTS sensors_data (
-        row_id TEXT PRIMARY KEY,
-        Timestamp TIMESTAMP,
-        TimeBucket BIGINT,
-        Last_Packet_Time TIMESTAMP,
-        LLA TEXT NOT NULL,
-        Owner TEXT,
-        Mac_Address TEXT,
-        Time_Zone TEXT,
-        Exp_ID INTEGER,
-        Exp_Name TEXT,
-        Exp_Location TEXT,
-        Label TEXT,
-        Label_Options TEXT,
-        Location TEXT,
-        RFID TEXT,
-        Coordinates_X DOUBLE,
-        Coordinates_Y DOUBLE,
-        Coordinates_Z DOUBLE,
-        Variable TEXT NOT NULL,
-        Value DOUBLE,
-        Package_Count_3min INTEGER,
-        Source TEXT
-    );
-    """)
+    with timing_stage(interval, "ddl.sensors_data"):
+        con.execute("""
+        CREATE TABLE IF NOT EXISTS sensors_data (
+            row_id TEXT PRIMARY KEY,
+            Timestamp TIMESTAMP,
+            TimeBucket BIGINT,
+            Last_Packet_Time TIMESTAMP,
+            LLA TEXT NOT NULL,
+            Owner TEXT,
+            Mac_Address TEXT,
+            Time_Zone TEXT,
+            Exp_ID INTEGER,
+            Exp_Name TEXT,
+            Exp_Location TEXT,
+            Label TEXT,
+            Label_Options TEXT,
+            Location TEXT,
+            RFID TEXT,
+            Coordinates_X DOUBLE,
+            Coordinates_Y DOUBLE,
+            Coordinates_Z DOUBLE,
+            Variable TEXT NOT NULL,
+            Value DOUBLE,
+            Package_Count_3min INTEGER,
+            Source TEXT
+        );
+        """)
 
-    con.execute("""
-    CREATE INDEX IF NOT EXISTS idx_sensors_data_lla
-    ON sensors_data (LLA);
-    """)
+    with timing_stage(interval, "ddl.idx_sensors_data_lla"):
+        con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_sensors_data_lla
+        ON sensors_data (LLA);
+        """)
 
-    con.execute("""
-    CREATE INDEX IF NOT EXISTS idx_sensors_data_exp_id
-    ON sensors_data (Exp_ID);
-    """)
+    with timing_stage(interval, "ddl.idx_sensors_data_exp_id"):
+        con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_sensors_data_exp_id
+        ON sensors_data (Exp_ID);
+        """)
 
-    con.execute("""
-    CREATE INDEX IF NOT EXISTS idx_sensors_data_variable
-    ON sensors_data (Variable);
-    """)
+    with timing_stage(interval, "ddl.idx_sensors_data_variable"):
+        con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_sensors_data_variable
+        ON sensors_data (Variable);
+        """)
 
-    con.execute("""
-    CREATE INDEX IF NOT EXISTS idx_sensors_data_timestamp
-    ON sensors_data (Timestamp);
-    """)
+    with timing_stage(interval, "ddl.idx_sensors_data_timestamp"):
+        con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_sensors_data_timestamp
+        ON sensors_data (Timestamp);
+        """)
 
-    con.execute("""
-    CREATE INDEX IF NOT EXISTS idx_sensors_data_timebucket
-    ON sensors_data (TimeBucket);
-    """)
+    with timing_stage(interval, "ddl.idx_sensors_data_timebucket"):
+        con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_sensors_data_timebucket
+        ON sensors_data (TimeBucket);
+        """)
 
-def init_packet_events_table(con):
-    con.execute("""
-    CREATE TABLE IF NOT EXISTS packet_events (
-        row_id TEXT PRIMARY KEY,
-        Interval_Timestamp TIMESTAMP,
-        TimeBucket BIGINT,
-        Packet_Arrival_Time TIMESTAMP,
-        LLA TEXT NOT NULL,
-        Owner TEXT,
-        Mac_Address TEXT,
-        Time_Zone TEXT,    
-        Exp_ID INTEGER,
-        Exp_Name TEXT,
-        Exp_Location TEXT,
-        Label TEXT,
-        Label_Options TEXT,
-        Location TEXT,
-        RFID TEXT,
-        Coordinates_X DOUBLE,
-        Coordinates_Y DOUBLE,
-        Coordinates_Z DOUBLE,
-        Packet_Order_In_LLA_Interval INTEGER,
-        Packet_Order_Global_Interval INTEGER,
-        Packet_Count_3min INTEGER,
-        Source TEXT
-    );
-    """)
+def init_packet_events_table(con, interval=None):
+    with timing_stage(interval, "ddl.packet_events"):
+        con.execute("""
+        CREATE TABLE IF NOT EXISTS packet_events (
+            row_id TEXT PRIMARY KEY,
+            Interval_Timestamp TIMESTAMP,
+            TimeBucket BIGINT,
+            Packet_Arrival_Time TIMESTAMP,
+            LLA TEXT NOT NULL,
+            Owner TEXT,
+            Mac_Address TEXT,
+            Time_Zone TEXT,
+            Exp_ID INTEGER,
+            Exp_Name TEXT,
+            Exp_Location TEXT,
+            Label TEXT,
+            Label_Options TEXT,
+            Location TEXT,
+            RFID TEXT,
+            Coordinates_X DOUBLE,
+            Coordinates_Y DOUBLE,
+            Coordinates_Z DOUBLE,
+            Packet_Order_In_LLA_Interval INTEGER,
+            Packet_Order_Global_Interval INTEGER,
+            Packet_Count_3min INTEGER,
+            Source TEXT
+        );
+        """)
 
-    con.execute("""
-    CREATE INDEX IF NOT EXISTS idx_packet_events_lla
-    ON packet_events (LLA);
-    """)
+    with timing_stage(interval, "ddl.idx_packet_events_lla"):
+        con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_packet_events_lla
+        ON packet_events (LLA);
+        """)
 
-    con.execute("""
-    CREATE INDEX IF NOT EXISTS idx_packet_events_exp_id
-    ON packet_events (Exp_ID);
-    """)
+    with timing_stage(interval, "ddl.idx_packet_events_exp_id"):
+        con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_packet_events_exp_id
+        ON packet_events (Exp_ID);
+        """)
 
-    con.execute("""
-    CREATE INDEX IF NOT EXISTS idx_packet_events_interval
-    ON packet_events (Interval_Timestamp);
-    """)
+    with timing_stage(interval, "ddl.idx_packet_events_interval"):
+        con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_packet_events_interval
+        ON packet_events (Interval_Timestamp);
+        """)
 
-    con.execute("""
-    CREATE INDEX IF NOT EXISTS idx_packet_events_timebucket
-    ON packet_events (TimeBucket);
-    """)
+    with timing_stage(interval, "ddl.idx_packet_events_timebucket"):
+        con.execute("""
+        CREATE INDEX IF NOT EXISTS idx_packet_events_timebucket
+        ON packet_events (TimeBucket);
+        """)
 
 
 def get_active_metadata_by_lla(con, lla: str):
@@ -1084,20 +1138,104 @@ def get_active_metadata_by_lla(con, lla: str):
         LIMIT 1
     """, [lla]).fetchone()
 
-def write_flash_buffer_to_sensors_data(flash_buffer: dict, interval_timestamp: datetime) -> dict:
-    """
-    Writes one frozen 3-minute interval snapshot into:
-    - sensors_data
-    - packet_events
+def read_active_metadata_snapshot():
+    """Latest active row per LLA, using the same precedence as the legacy lookup."""
+    with _timed_connection(None, "metadata") as con:
+        _init_metadata_schema(con)
+        rows = con.execute("""
+            SELECT LLA,
+            Owner,
+            Mac_Address,
+            Exp_ID,
+            Exp_Name,
+            Exp_Location,
+            Label,
+            Label_Options,
+            Location,
+            RFID,
+            Coordinates_X,
+            Coordinates_Y,
+            Coordinates_Z,
+            Active_Exp
+            FROM sensors_metadata
+            WHERE Active_Exp AND Exp_ID > 0
+            QUALIFY ROW_NUMBER() OVER (
+                PARTITION BY LLA ORDER BY Snapshot_At DESC, Updated_At DESC, Exp_ID DESC
+            ) = 1
+        """).fetchall()
+    return {row[0]: row for row in rows}
 
-    Rules:
-    - only sensors with active metadata rows are written
-    - sensors_data uses latest packet values
-    - packet_events stores one row per packet arrival
-    """
-    con = init_db()
-    init_sensors_data_table(con)
-    init_packet_events_table(con)
+
+def prepare_closed_window(window):
+    # A replay after a crash must generate exactly the same primary keys.
+    namespace = uuid.UUID(window["id"])
+    def stable_id(kind, lla, key):
+        identity = json.dumps([kind, lla, key], separators=(",", ":"))
+        return str(uuid.uuid5(namespace, identity))
+
+    end = datetime.fromisoformat(window["end_local"])
+    return _prepare_rows(None, window["sensors"], end, window["metadata"], stable_id)
+
+
+SENSOR_COLUMNS = """
+    row_id, Timestamp, TimeBucket, Last_Packet_Time, LLA, Owner, Mac_Address,
+    Time_Zone, Exp_ID, Exp_Name, Exp_Location, Label, Label_Options, Location,
+    RFID, Coordinates_X, Coordinates_Y, Coordinates_Z, Variable, Value,
+    Package_Count_3min, Source
+"""
+EVENT_COLUMNS = """
+    row_id, Interval_Timestamp, TimeBucket, Packet_Arrival_Time, LLA, Owner,
+    Mac_Address, Time_Zone, Exp_ID, Exp_Name, Exp_Location, Label, Label_Options,
+    Location, RFID, Coordinates_X, Coordinates_Y, Coordinates_Z,
+    Packet_Order_In_LLA_Interval, Packet_Order_Global_Interval, Packet_Count_3min, Source
+"""
+
+
+def _insert_batches(con, table, columns, rows, interval=None):
+    for start in range(0, len(rows), 128):
+        batch = rows[start:start + 128]
+        group = "(" + ", ".join(["?"] * len(batch[0])) + ")"
+        values = ", ".join([group] * len(batch))
+        params = [value for row in batch for value in row]
+        with timing_stage(interval, f"insert.{table}.sql", batch=start // 128 + 1, rows=len(batch)):
+            con.execute(
+                f"INSERT INTO {table} ({columns}) VALUES {values} "
+                "ON CONFLICT (row_id) DO NOTHING", params
+            )
+
+
+def save_interval(prepared, interval_timestamp=None):
+    sensor_rows, event_rows, result = prepared
+    with timing_stage(interval_timestamp, "save.total", measurements=len(sensor_rows), events=len(event_rows)):
+        with _timed_connection(interval_timestamp, "save") as con:
+            init_sensors_data_table(con, interval_timestamp)
+            init_packet_events_table(con, interval_timestamp)
+            with timing_stage(interval_timestamp, "transaction.begin"):
+                con.execute("BEGIN TRANSACTION")
+            with timing_stage(interval_timestamp, "insert.sensors_data.total", rows=len(sensor_rows)):
+                _insert_batches(con, "sensors_data", SENSOR_COLUMNS, sensor_rows, interval_timestamp)
+            with timing_stage(interval_timestamp, "insert.packet_events.total", rows=len(event_rows)):
+                _insert_batches(con, "packet_events", EVENT_COLUMNS, event_rows, interval_timestamp)
+            with timing_stage(interval_timestamp, "transaction.commit"):
+                con.execute("COMMIT")
+    return result
+
+
+def write_flash_buffer_to_sensors_data(flash_buffer, interval_timestamp):
+    prepared = prepare_interval(flash_buffer, interval_timestamp)
+    return save_interval(prepared, interval_timestamp)
+
+
+def prepare_interval(flash_buffer, interval_timestamp):
+    with timing_stage(interval_timestamp, "prepare.total", sensors=len(flash_buffer)):
+        with _timed_connection(interval_timestamp, "prepare") as con:
+            _init_metadata_schema(con, interval_timestamp)
+            return _prepare_rows(con, flash_buffer, interval_timestamp)
+
+
+def _prepare_rows(con, flash_buffer, interval_timestamp, metadata_by_lla=None, row_id=None):
+    sensor_rows = []
+    event_rows = []
 
     sensors_rows_inserted = 0
     packet_event_rows_inserted = 0
@@ -1106,224 +1244,195 @@ def write_flash_buffer_to_sensors_data(flash_buffer: dict, interval_timestamp: d
     skipped_invalid_value = 0
     processed_sensors = 0
     
-    interval_timestamp = parse_timestamp(interval_timestamp, trim_to_seconds=True)
-    timebucket = make_timebucket(interval_timestamp)
-    time_zone = get_system_timezone()
+    with timing_stage(interval_timestamp, "prepare.clock_and_timezone"):
+        interval_timestamp = parse_timestamp(interval_timestamp, trim_to_seconds=True)
+        timebucket = make_timebucket(interval_timestamp)
+        time_zone = get_system_timezone()
 
     active_sensor_rows = []
     all_packet_events = []
 
-    for lla, sensor_info in flash_buffer.items():
-        metadata = get_active_metadata_by_lla(con, lla)
+    lookup_seconds = 0.0
+    lookup_count = 0
+    max_lookup_seconds = 0.0
+    with timing_stage(interval_timestamp, "prepare.enrich_sensors"):
+        for lla, sensor_info in flash_buffer.items():
+            started = perf_counter()
+            if metadata_by_lla is None:
+                metadata = get_active_metadata_by_lla(con, lla)
+            else:
+                metadata = metadata_by_lla.get(lla)
+            elapsed = perf_counter() - started
+            lookup_count += 1
+            lookup_seconds += elapsed
+            max_lookup_seconds = max(max_lookup_seconds, elapsed)
 
-        if not metadata:
-            skipped_missing_metadata += 1
-            continue
+            if not metadata:
+                skipped_missing_metadata += 1
+                continue
 
-        (
-            meta_lla,
-            owner,
-            mac_address,
-            exp_id,
-            exp_name,
-            exp_location,
-            label,
-            label_options,
-            location,
-            rfid,
-            coord_x,
-            coord_y,
-            coord_z,
-            active_exp
-        ) = metadata
+            (
+                meta_lla,
+                owner,
+                mac_address,
+                exp_id,
+                exp_name,
+                exp_location,
+                label,
+                label_options,
+                location,
+                rfid,
+                coord_x,
+                coord_y,
+                coord_z,
+                active_exp
+            ) = metadata
 
-        if not active_exp or exp_id is None or exp_id <= 0:
-            skipped_inactive += 1
-            continue
+            if not active_exp or exp_id is None or exp_id <= 0:
+                skipped_inactive += 1
+                continue
 
-        packet_count = sensor_info.get("packet_count", 0)
-        last_packet_time = parse_timestamp(sensor_info.get("last_packet_time"))
-        packet = sensor_info.get("packet", {})
-        packet_events = sensor_info.get("packet_events", [])
+            packet_count = sensor_info.get("packet_count", 0)
+            last_packet_time = parse_timestamp(sensor_info.get("last_packet_time"))
+            packet = sensor_info.get("packet", {})
+            packet_events = sensor_info.get("packet_events", [])
 
-        active_sensor_rows.append({
-            "LLA": meta_lla,
-            "Owner": owner,
-            "Mac_Address": mac_address,
-            "Exp_ID": exp_id,
-            "Exp_Name": exp_name,
-            "Exp_Location": exp_location,
-            "Label": label,
-            "Label_Options": label_options,
-            "Location": location,
-            "RFID": rfid,
-            "Coordinates_X": coord_x,
-            "Coordinates_Y": coord_y,
-            "Coordinates_Z": coord_z,
-            "packet_count": packet_count,
-            "last_packet_time": last_packet_time,
-            "packet": packet,
-            "packet_events": packet_events,
-        })
-
-    for sensor_row in active_sensor_rows:
-        for event in sensor_row["packet_events"]:
-            all_packet_events.append({
-                "LLA": sensor_row["LLA"],
-                "Owner": sensor_row["Owner"],
-                "Mac_Address": sensor_row["Mac_Address"],
-                "Exp_ID": sensor_row["Exp_ID"],
-                "Exp_Name": sensor_row["Exp_Name"],
-                "Exp_Location": sensor_row["Exp_Location"],
-                "Label": sensor_row["Label"],
-                "Label_Options": sensor_row["Label_Options"],
-                "Location": sensor_row["Location"],
-                "RFID": sensor_row["RFID"],
-                "Coordinates_X": sensor_row["Coordinates_X"],
-                "Coordinates_Y": sensor_row["Coordinates_Y"],
-                "Coordinates_Z": sensor_row["Coordinates_Z"],
-                "Packet_Arrival_Time": parse_timestamp(event.get("Packet_Arrival_Time")),
-                "Packet_Order_In_LLA_Interval": event.get("Packet_Order_In_LLA_Interval"),
-                "Packet_Count_3min": sensor_row["packet_count"],
+            active_sensor_rows.append({
+                "LLA": meta_lla,
+                "Owner": owner,
+                "Mac_Address": mac_address,
+                "Exp_ID": exp_id,
+                "Exp_Name": exp_name,
+                "Exp_Location": exp_location,
+                "Label": label,
+                "Label_Options": label_options,
+                "Location": location,
+                "RFID": rfid,
+                "Coordinates_X": coord_x,
+                "Coordinates_Y": coord_y,
+                "Coordinates_Z": coord_z,
+                "packet_count": packet_count,
+                "last_packet_time": last_packet_time,
+                "packet": packet,
+                "packet_events": packet_events,
             })
 
-    all_packet_events.sort(
-        key=lambda x: (
-            x["Packet_Arrival_Time"] or datetime.min,
-            x["LLA"]
-        )
+    print(
+        f"[DBTIME] interval={interval_timestamp} stage=lookup.active_metadata "
+        f"event=aggregate calls={lookup_count} seconds={lookup_seconds:.6f} "
+        f"max_seconds={max_lookup_seconds:.6f}", flush=True,
     )
 
-    for idx, event in enumerate(all_packet_events, start=1):
-        event["Packet_Order_Global_Interval"] = idx
+    with timing_stage(interval_timestamp, "prepare.expand_events"):
+        for sensor_row in active_sensor_rows:
+            for event in sensor_row["packet_events"]:
+                all_packet_events.append({
+                    "LLA": sensor_row["LLA"],
+                    "Owner": sensor_row["Owner"],
+                    "Mac_Address": sensor_row["Mac_Address"],
+                    "Exp_ID": sensor_row["Exp_ID"],
+                    "Exp_Name": sensor_row["Exp_Name"],
+                    "Exp_Location": sensor_row["Exp_Location"],
+                    "Label": sensor_row["Label"],
+                    "Label_Options": sensor_row["Label_Options"],
+                    "Location": sensor_row["Location"],
+                    "RFID": sensor_row["RFID"],
+                    "Coordinates_X": sensor_row["Coordinates_X"],
+                    "Coordinates_Y": sensor_row["Coordinates_Y"],
+                    "Coordinates_Z": sensor_row["Coordinates_Z"],
+                    "Packet_Arrival_Time": parse_timestamp(event.get("Packet_Arrival_Time")),
+                    "Packet_Order_In_LLA_Interval": event.get("Packet_Order_In_LLA_Interval"),
+                    "Packet_Count_3min": sensor_row["packet_count"],
+                })
 
-    for sensor_row in active_sensor_rows:
-        processed_sensors += 1
-        lla = sensor_row["LLA"]
+    with timing_stage(interval_timestamp, "prepare.sort_and_number_events"):
+        all_packet_events.sort(
+            key=lambda x: (
+                x["Packet_Arrival_Time"] or datetime.min,
+                x["LLA"]
+            )
+        )
 
-        for variable, value in sensor_row["packet"].items():
-            # Skip items / non-srnros fields if needed (when opt_3001 not connected and sends null)
-            if value is None:
-                # print(f"[Debug null sensor] {lla} | {variable} is null in this interval, skipping")
-                skipped_invalid_value += 1
-                continue
+        for idx, event in enumerate(all_packet_events, start=1):
+            event["Packet_Order_Global_Interval"] = idx
+
+    with timing_stage(interval_timestamp, "prepare.measurement_rows"):
+        for sensor_row in active_sensor_rows:
+            processed_sensors += 1
+            lla = sensor_row["LLA"]
+
+            for variable, value in sensor_row["packet"].items():
+                # Skip items / non-srnros fields if needed (when opt_3001 not connected and sends null)
+                if value is None:
+                    # print(f"[Debug null sensor] {lla} | {variable} is null in this interval, skipping")
+                    skipped_invalid_value += 1
+                    continue
                 
 
-            try:
-                numeric_value = float(value)
-            except (TypeError, ValueError):
-                print(f"[Debug invalid value] {lla} | {variable} = {value}, skipping")
-                skipped_invalid_value += 1
-                continue
+                try:
+                    numeric_value = float(value)
+                except (TypeError, ValueError):
+                    print(f"[Debug invalid value] {lla} | {variable} = {value}, skipping")
+                    skipped_invalid_value += 1
+                    continue
 
-            con.execute("""
-                INSERT INTO sensors_data (
-                    row_id,
-                    Timestamp,
-                    TimeBucket,
-                    Last_Packet_Time,
-                    LLA,
-                    Owner,
-                    Mac_Address,
-                    Time_Zone,
-                    Exp_ID,
-                    Exp_Name,
-                    Exp_Location,
-                    Label,
-                    Label_Options,
-                    Location,
-                    RFID,
-                    Coordinates_X,
-                    Coordinates_Y,
-                    Coordinates_Z,
-                    Variable,
-                    Value,
-                    Package_Count_3min,
-                    Source
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?)
-            """, [
-                str(uuid.uuid4()),
+                sensor_rows.append([
+                    row_id("value", lla, variable) if row_id else str(uuid.uuid4()),
+                    interval_timestamp,
+                    timebucket,
+                    sensor_row["last_packet_time"],
+                    sensor_row["LLA"],
+                    sensor_row["Owner"],
+                    sensor_row["Mac_Address"],
+                    time_zone,
+                    sensor_row["Exp_ID"],
+                    sensor_row["Exp_Name"],
+                    sensor_row["Exp_Location"],
+                    sensor_row["Label"],
+                    sensor_row["Label_Options"],
+                    sensor_row["Location"],
+                    sensor_row["RFID"],
+                    sensor_row["Coordinates_X"],
+                    sensor_row["Coordinates_Y"],
+                    sensor_row["Coordinates_Z"],
+                    variable,
+                    numeric_value,
+                    sensor_row["packet_count"],
+                    "flash_buffer"
+                ])
+
+                sensors_rows_inserted += 1
+
+    with timing_stage(interval_timestamp, "prepare.event_rows"):
+        for event in all_packet_events:
+            event_rows.append([
+                row_id("event", event["LLA"], event["Packet_Order_In_LLA_Interval"]) if row_id else str(uuid.uuid4()),
                 interval_timestamp,
                 timebucket,
-                sensor_row["last_packet_time"],
-                sensor_row["LLA"],
-                sensor_row["Owner"],
-                sensor_row["Mac_Address"],
+                event["Packet_Arrival_Time"],
+                event["LLA"],
+                event["Owner"],
+                event["Mac_Address"],
                 time_zone,
-                sensor_row["Exp_ID"],
-                sensor_row["Exp_Name"],
-                sensor_row["Exp_Location"],
-                sensor_row["Label"],
-                sensor_row["Label_Options"],
-                sensor_row["Location"],
-                sensor_row["RFID"],
-                sensor_row["Coordinates_X"],
-                sensor_row["Coordinates_Y"],
-                sensor_row["Coordinates_Z"],
-                variable,
-                numeric_value,
-                sensor_row["packet_count"],
+                event["Exp_ID"],
+                event["Exp_Name"],
+                event["Exp_Location"],
+                event["Label"],
+                event["Label_Options"],
+                event["Location"],
+                event["RFID"],
+                event["Coordinates_X"],
+                event["Coordinates_Y"],
+                event["Coordinates_Z"],
+                event["Packet_Order_In_LLA_Interval"],
+                event["Packet_Order_Global_Interval"],
+                event["Packet_Count_3min"],
                 "flash_buffer"
             ])
 
-            sensors_rows_inserted += 1
+            packet_event_rows_inserted += 1
 
-    for event in all_packet_events:
-        con.execute("""
-            INSERT INTO packet_events (
-                row_id,
-                Interval_Timestamp,
-                TimeBucket,
-                Packet_Arrival_Time,
-                LLA,
-                Owner,
-                Mac_Address,
-                time_zone,
-                Exp_ID,
-                Exp_Name,
-                Exp_Location,
-                Label,
-                Label_Options,
-                Location,
-                RFID,
-                Coordinates_X,
-                Coordinates_Y,
-                Coordinates_Z,
-                Packet_Order_In_LLA_Interval,
-                Packet_Order_Global_Interval,
-                Packet_Count_3min,
-                Source
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?)
-        """, [
-            str(uuid.uuid4()),
-            interval_timestamp,
-            timebucket,
-            event["Packet_Arrival_Time"],
-            event["LLA"],
-            event["Owner"],
-            event["Mac_Address"],
-            time_zone,
-            event["Exp_ID"],
-            event["Exp_Name"],
-            event["Exp_Location"],
-            event["Label"],
-            event["Label_Options"],
-            event["Location"],
-            event["RFID"],
-            event["Coordinates_X"],
-            event["Coordinates_Y"],
-            event["Coordinates_Z"],
-            event["Packet_Order_In_LLA_Interval"],
-            event["Packet_Order_Global_Interval"],
-            event["Packet_Count_3min"],
-            "flash_buffer"
-        ])
-
-        packet_event_rows_inserted += 1
-
-    return {
+    return sensor_rows, event_rows, {
         "status": "ok",
         "processed_sensors": processed_sensors,
         "sensors_data_rows_inserted": sensors_rows_inserted,
