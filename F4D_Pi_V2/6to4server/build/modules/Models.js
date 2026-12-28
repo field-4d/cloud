@@ -42,6 +42,29 @@ exports.BlackBox = new influxdb_client_1.InfluxDB({
 //   url: Conf.hujiCloud.url,
 //   token: Conf.hujiCloud.token,
 // });
+// The IIS3DHHC keys of PackageObj, in the order PackageToSend wrote them
+const IIS3DHHC_KEYS = [
+    'iis3dhhc_x_acceleration',
+    'iis3dhhc_y_acceleration',
+    'iis3dhhc_z_acceleration',
+    'iis3dhhc_temperature',
+    'iis3dhhc_roll_angle',
+    'iis3dhhc_pitch_angle',
+    'iis3dhhc_yaw_angle',
+    'iis3dhhc_tilt_angle',
+    'iis3dhhc_azimuth_angle',
+];
+// Copy only the keys of obj that are defined. An absent key is left out of the record, so the
+// 3-minute window merge (pkgHandler.ts mergePackages) keeps the value an earlier record gave it.
+const definedKeys = (obj, keys) => {
+    const out = {};
+    for (const key of keys) {
+        if (obj[key] !== undefined) {
+            out[key] = obj[key];
+        }
+    }
+    return out;
+};
 const PackageToSend = (pkg, timeStamp, bufferNumber, exp_name) => {
     const readyPoint = new influxdb_client_1.Point(pkg.ipv6)
         .tag('Exp_Name', exp_name)
@@ -71,6 +94,10 @@ const PackageToSend = (pkg, timeStamp, bufferNumber, exp_name) => {
             .floatField('co2_ppm', pkg.co2_ppm)
             .floatField('air_velocity', pkg.air_velocity);
     }
+    // Handle the SP-v2 supply voltage (BER case 16 and the packed tail), in mV
+    if (pkg.vbat_mv !== undefined) {
+        readyPoint.floatField('vbat_mv', pkg.vbat_mv);
+    }
     // Handle ZTP-315 Thermopile IR sensor fields
     if (pkg.ztp_315_object_temperature !== undefined) {
         readyPoint
@@ -82,18 +109,12 @@ const PackageToSend = (pkg, timeStamp, bufferNumber, exp_name) => {
             .floatField('ztp_315_emissivity', pkg.ztp_315_emissivity || 0)
             .floatField('ztp_315_calibrated_temperature', pkg.ztp_315_calibrated_temperature || 0);
     }
-    // Handle IIS3DHHC accelerometer and inclinometer fields
-    if (pkg.iis3dhhc_x_acceleration !== undefined) {
-        readyPoint
-            .floatField('iis3dhhc_x_acceleration', pkg.iis3dhhc_x_acceleration || 0)
-            .floatField('iis3dhhc_y_acceleration', pkg.iis3dhhc_y_acceleration || 0)
-            .floatField('iis3dhhc_z_acceleration', pkg.iis3dhhc_z_acceleration || 0)
-            .floatField('iis3dhhc_temperature', pkg.iis3dhhc_temperature || 0)
-            .floatField('iis3dhhc_roll_angle', pkg.iis3dhhc_roll_angle || 0)
-            .floatField('iis3dhhc_pitch_angle', pkg.iis3dhhc_pitch_angle || 0)
-            .floatField('iis3dhhc_yaw_angle', pkg.iis3dhhc_yaw_angle || 0)
-            .floatField('iis3dhhc_tilt_angle', pkg.iis3dhhc_tilt_angle || 0)
-            .floatField('iis3dhhc_azimuth_angle', pkg.iis3dhhc_azimuth_angle || 0);
+    // Handle IIS3DHHC accelerometer and inclinometer fields: write only the fields the record carries
+    // (no SP sends temperature or the angles, so they are no longer written as 0)
+    for (const key of IIS3DHHC_KEYS) {
+        if (pkg[key] !== undefined) {
+            readyPoint.floatField(key, pkg[key]);
+        }
     }
     return { Ready: readyPoint };
 };
@@ -150,6 +171,15 @@ const Package = (obj) => {
             ztp_315_temperature_offset: obj.ztp_315_temperature_offset,
             ztp_315_emissivity: obj.ztp_315_emissivity,
             ztp_315_calibrated_temperature: obj.ztp_315_calibrated_temperature,
+            // The packed base record (BER cases 44, 50, 56) may carry the advanced tail and the accelerometer
+            ...definedKeys(obj, [
+                'co2_ppm',
+                'air_velocity',
+                'vbat_mv',
+                'iis3dhhc_x_acceleration',
+                'iis3dhhc_y_acceleration',
+                'iis3dhhc_z_acceleration',
+            ]),
         };
     }
     // Handle CO2 and Air Velocity package type
@@ -162,6 +192,8 @@ const Package = (obj) => {
             air_velocity: obj.air_velocity,
             battery: obj.battery,
             rssi: obj.rssi,
+            // BER case 16 (SP-v2 advanced payload with VBAT)
+            ...definedKeys(obj, ['vbat_mv']),
         };
     }
     // Handle ZTP-315 Thermopile IR sensor package type

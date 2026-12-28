@@ -46,6 +46,8 @@ export interface PackageObj {
     // Fields for the CO2 and Air Velocity package type
   co2_ppm?: number;
   air_velocity?: number;
+  // SP-v2 supply voltage in mV (BER case 16 and the packed tail); -1 on a failed read
+  vbat_mv?: number;
 
   // Fields for ZTP-315 Thermopile IR sensor
   ztp_315_surface_temperature?: number;

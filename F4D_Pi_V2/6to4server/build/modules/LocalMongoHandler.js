@@ -138,6 +138,7 @@ async function PackageToSendMongo(pkg, timeStamp, buffer, exp_name) {
             // aditional fields from the third package type
             co2_ppm: pkg.co2_ppm ?? null,
             air_velocity: pkg.air_velocity ?? null,
+            vbat_mv: pkg.vbat_mv ?? null,
             // ZTP-315 Thermopile IR sensor fields
             ztp_315_surface_temperature: pkg.ztp_315_surface_temperature ?? null,
             ztp_315_ambient_temperature: pkg.ztp_315_ambient_temperature ?? null,

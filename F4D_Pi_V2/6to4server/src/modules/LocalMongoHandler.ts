@@ -47,6 +47,7 @@ export type PackageObj = {
      // Fields for the CO2 and Air Velocity package type
   co2_ppm?: number;
   air_velocity?: number;
+  vbat_mv?: number;
   // Fields for the ZTP-315 Thermopile IR sensor
   ztp_315_surface_temperature?: number;
   ztp_315_ambient_temperature?: number;
@@ -219,6 +220,7 @@ export async function PackageToSendMongo(pkg: PackageObj, timeStamp: number, buf
   // aditional fields from the third package type
   co2_ppm: pkg.co2_ppm ?? null,
   air_velocity: pkg.air_velocity ?? null,
+  vbat_mv: pkg.vbat_mv ?? null,
   // ZTP-315 Thermopile IR sensor fields
   ztp_315_surface_temperature: pkg.ztp_315_surface_temperature ?? null,
   ztp_315_ambient_temperature: pkg.ztp_315_ambient_temperature ?? null,
